@@ -172,7 +172,6 @@ const AJUDA = {
     ['Compromissos', 'Cartões, Fixas (o que se repete todo mês), Parceladas e Dívidas.'],
     ['Decidir', 'Cabe no bolso? testa uma compra. Investir mostra quanto o dinheiro guardado pode virar. Planejar define limites e objetivos.'],
     ['Análises', 'Resumo, Painel, Ano e Fluxo diário mostram para onde vai o dinheiro. Deixe para quando já estiver acostumado.'],
-    ['Mudar o tamanho', 'Toque em Mudar o tamanho dos blocos. Puxe o canto para esticar ou toque no bloco. Deixe maior o que você mais usa.'],
     ['Bloquear', 'O botão do fim fecha o app com a sua senha.']], 'Nas primeiras semanas, bastam Lançar, Cartões, Fixas e Cabe no bolso?']
 };
 /* formulários: começo do título → ajuda */

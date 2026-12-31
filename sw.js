@@ -1,4 +1,4 @@
-const C='saldoteste-v8',F=['./','index.html','core.js','entrada.js','planos.js','ajuda.js','investir.js','app.js','montserrat.woff2','manifest.webmanifest','icon-192.png','icon-512.png'];
+const C='saldoteste-v9',F=['./','index.html','core.js','entrada.js','planos.js','ajuda.js','investir.js','app.js','montserrat.woff2','manifest.webmanifest','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F.map(u=>new Request(u,{cache:'reload'})))));self.skipWaiting()});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('saldoteste-')&&x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
 /* com internet confere a versão nova no servidor, sem misturar com arquivo antigo do navegador; sem internet usa a guardada */
