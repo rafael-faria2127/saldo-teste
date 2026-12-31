@@ -1311,7 +1311,7 @@ const GUIA = [
   ['Faturas e estorno', 'Em Cartões, veja as faturas de cada mês. Nelas dá para lançar um estorno, total ou parcial, ou jogar o que está aberto para o mês seguinte.'],
   ['Compras parceladas', 'Em Parceladas você acompanha cada compra, edita e vê em que mês termina.'],
   ['Desfazer', 'Depois de salvar, apagar ou mudar algo, toque em Desfazer na faixa que aparece embaixo. Ela fica alguns segundos.'],
-  ['Do seu jeito', 'Em Ajustes, escolha tema, cor, tamanho da letra e o que aparece no Início.'],
+  ['Do seu jeito', 'Em Ajustes, escolha tema, cor, tamanho da letra e o que aparece no Início. No Menu, toque em Mudar o tamanho dos blocos e estique cada função pelo canto.'],
   ['Cobrar pelo WhatsApp', 'Em Por Fora, toque em Enviar cobrança na pessoa. O texto sai pronto e você escolhe para quem mandar.'],
   ['Sobra do mês', 'É o saldo no fim do mês menos o saldo no fim do mês anterior. No Resumo aparece a conta: entradas, recebido por fora, saídas e o ajuste do saldo salvo.'],
   ['Dívidas', 'Em Dívidas, informe quanto falta quitar e dois destes três: parcela, quantidade e juros. O app calcula o que faltar. Em Ver detalhes, teste um pagamento extra e veja quanto economiza.'],
@@ -1334,11 +1334,54 @@ function tour() {
 }
 
 /* ---------- Menu e Ajustes ---------- */
-const GRUPOS = [['Dia a dia', ['lancar', 'receitas', 'saldo', 'extrato', 'cartoes', 'fixas']], ['Compromissos', ['parcelas', 'dividas', 'simular']], ['Futuro', ['investir', 'planejar', 'aprender']], ['App', ['ajustes', 'mercado', 'resumo']]];
-const MAIS = ['painel', 'ano', 'fluxo', 'comparar', 'conferir', 'fora'];
+const GRUPOS = [['Dia a dia', ['lancar', 'receitas', 'saldo', 'extrato', 'calendario', 'fixas']], ['Compromissos', ['cartoes', 'fatura', 'parcelas', 'dividas', 'fora', 'simular']], ['Futuro', ['investir', 'planejar', 'mercado', 'aprender']], ['Análises', ['resumo', 'painel', 'ano', 'fluxo', 'comparar', 'conferir']], ['App', ['inicio', 'ajustes']]];
+/* cada função é um bloco com largura e altura escolhidas pela pessoa, guardadas em prefs.menu */
+let menuEdita = false;
+const telaLarga = matchMedia('(min-width:900px)'), colunasMenu = () => telaLarga.matches ? 6 : 4;
+const TAMANHOS = [[1, 1], [2, 1], [2, 2], [4, 1]];
+const tamanhoMenu = id => { const v = (db.prefs.menu || {})[id]; return Array.isArray(v) && v.length === 2 && v.every(Number.isInteger) ? [Math.max(1, Math.min(6, v[0])), Math.max(1, Math.min(3, v[1]))] : [2, 1]; };
+const arrumaGrupo = ids => arrumar(ids.map(id => { const [w, h] = tamanhoMenu(id); return { id, w, h }; }), colunasMenu());
+const classePeca = p => `peca ${p.tom ? 'clara' : 'escura'}${p.w > 1 && p.h === 1 ? ' deitada' : ''}${p.w * p.h >= 4 && p.w > 1 ? ' rica' : ''}${p.w === 1 ? ' mini' : ''}`;
+const lugarPeca = p => `${p.r + 1} / ${p.c + 1} / span ${p.h} / span ${p.w}`;
+const nomeTela = id => PAGES.find(p => p[0] === id)[1];
+function pecaMenu(p) {
+  const nome = nomeTela(p.id), abre = p.id === 'fatura' ? () => verFaturas('') : () => go(p.id);
+  return `<div class="${classePeca(p)}" data-peca="${p.id}" style="grid-area:${lugarPeca(p)}">${btn(svg(p.id) + `<span><b>${nome}</b><small>${AJUDA[p.id][0]}</small></span>`, menuEdita ? () => trocaTamanho(p.id) : abre, 'corpo').replace('<button ', menuEdita ? `<button aria-label="${nome}: trocar o tamanho" ` : '<button ')}${menuEdita ? `<button type="button" class="alca" data-alca="${p.id}" aria-label="Esticar ${nome}. No teclado, use as setas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10v10H10M20 20L9 9"/></svg></button>` : ''}</div>`;
+}
+/* muda o lugar e o tom dos blocos sem refazer a tela, para não interromper o arraste */
+function reposicionaMenu() {
+  document.querySelectorAll('#app .menu').forEach(m => {
+    const el = {}; [...m.children].forEach(e => el[e.dataset.peca] = e);
+    arrumaGrupo(Object.keys(el)).forEach(p => { el[p.id].className = classePeca(p); el[p.id].style.gridArea = lugarPeca(p); });
+  });
+}
+function mudaTamanho(id, w, h, grava = true) {
+  w = Math.max(1, Math.min(colunasMenu(), w)); h = Math.max(1, Math.min(3, h));
+  const [a, b] = tamanhoMenu(id);
+  if (a !== w || b !== h) { db.prefs.menu = { ...db.prefs.menu, [id]: [w, h] }; reposicionaMenu(); }
+  if (grava) save();
+}
+function trocaTamanho(id) { const [w, h] = tamanhoMenu(id), n = TAMANHOS.findIndex(t => t[0] === w && t[1] === h); mudaTamanho(id, ...TAMANHOS[(n + 1) % TAMANHOS.length]); }
+let puxa = null;
+document.addEventListener('pointerdown', e => {
+  const a = e.target.closest?.('.alca'); if (!a || !menuEdita || puxa) return;
+  const m = a.closest('.menu'), [w, h] = tamanhoMenu(a.dataset.alca), g = 10;
+  puxa = { id: a.dataset.alca, p: e.pointerId, x: e.clientX, y: e.clientY + scrollY, w: Math.min(w, colunasMenu()), h, cw: (m.clientWidth + g) / colunasMenu(), ch: 84 + g };
+  a.setPointerCapture(e.pointerId); e.preventDefault();
+});
+document.addEventListener('pointermove', e => { if (puxa && e.pointerId === puxa.p) mudaTamanho(puxa.id, puxa.w + Math.round((e.clientX - puxa.x) / puxa.cw), puxa.h + Math.round((e.clientY + scrollY - puxa.y) / puxa.ch), false); });
+const soltaPeca = e => { if (puxa && e.pointerId === puxa.p) { puxa = null; if (!locked) save(); } };
+document.addEventListener('pointerup', soltaPeca); document.addEventListener('pointercancel', soltaPeca);
+document.addEventListener('keydown', e => {
+  const a = e.target.closest?.('.alca'), d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key]; if (!a || !d) return;
+  e.preventDefault(); const [w, h] = tamanhoMenu(a.dataset.alca); mudaTamanho(a.dataset.alca, Math.min(w, colunasMenu()) + d[0], h + d[1]);
+});
+telaLarga.addEventListener('change', () => { if (!locked && tab === 'menu') render(); });
 function vMenu() {
-  const grade = ids => '<div class="menu">' + ids.map(id => btn(svg(id) + PAGES.find(p => p[0] === id)[1], () => go(id))).join('') + '</div>';
-  return '<h1>Menu</h1>' + (demo ? '' : btn(svg('olho') + '<span><b>Ver com números de exemplo</b><small>Conheça todas as telas já preenchidas. Seus dados não mudam.</small></span>', () => abrirExemplo('inicio'), 'verex')) + GRUPOS.map(([g, ids]) => `<h2>${g}</h2>` + grade(ids)).join('') + '<details class="box mais"><summary><b>Mais ferramentas</b></summary>' + grade(MAIS) + '</details>' + btn(svg('cadeado') + (real ? ' Bloquear o app' : demo ? ' Sair do exemplo' : ' Bloquear o app'), () => lockScreen(), 'add lockbtn');
+  const ajuste = menuEdita ? `<div class="soft ajuste"><b>Deixe do seu jeito</b><span>Puxe o canto de um bloco para esticar, ou toque nele para trocar o tamanho. Bloco grande também explica a função.</span><div class="acts">${btn('Pronto', () => { menuEdita = false; render(); }, 'pri')}${btn('Voltar ao padrão', () => { delete db.prefs.menu; save(); render(); })}</div></div>`
+    : btn('Mudar o tamanho dos blocos', () => { menuEdita = true; render(); }, 'add');
+  return '<h1>Menu</h1>' + (demo || menuEdita ? '' : btn(svg('olho') + '<span><b>Ver com números de exemplo</b><small>Conheça todas as telas já preenchidas. Seus dados não mudam.</small></span>', () => abrirExemplo('inicio'), 'verex')) + ajuste
+    + GRUPOS.map(([g, ids]) => `<h2>${g}</h2><div class="menu${menuEdita ? ' edita' : ''}">${arrumaGrupo(ids).map(pecaMenu).join('')}</div>`).join('') + btn(svg('cadeado') + (demo && !real ? ' Sair do exemplo' : ' Bloquear o app'), () => lockScreen(), 'add lockbtn');
 }
 function vAjustes() {
   let h = '<h1>Ajustes</h1><div class="grid">';
@@ -1431,7 +1474,7 @@ function personalizar() {
   form('O que aparece no Início', BLOCOS.map(([k, t]) => ({ k, label: t, type: 'checkbox', value: !(db.prefs.ocultos || []).includes(k) })), o => { db.prefs.ocultos = BLOCOS.map(b => b[0]).filter(k => !o[k]); });
 }
 function render() {
-  acts = [];
+  acts = []; if (tab !== 'menu') menuEdita = false;
   aparencia(); anterior = foto();
   $('#app').innerHTML = faixaDemo() + PAGES.find(t => t[0] === tab)[2]() + (tab === 'saldo' ? btn('Transferir entre contas', () => editTransfer(), 'add') : '');
   porAjuda(tab);

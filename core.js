@@ -742,4 +742,23 @@ function simularCompra(db, { valor, n, taxa = 0, cardId = '' }, now = today()) {
   const status = !renda ? 'semrenda' : negAntes ? 'ja' : negDepois ? 'nega' : apertados ? 'aperta' : 'cabe';
   return { total, parcelas, meses, renda, ref, comprometido, novaRef, negAntes, negDepois, apertados, status, ev };
 }
-if (typeof module !== 'undefined') module.exports = { INDICES, fatorReajuste, estadoDivida, acumulado12, atualizarIndices, taxaMensal, parcelaPrice, taxaDe, numParcelas, tabelaDivida, situacaoDivida, anteciparDivida, gravarDivida, rendaMensal, simularCompra, diaCartao, gastoPorMes, gastoTipico, estimativa, poupanca, custoAnual, painelMes, melhorDia, fixarParcelas, mesesSaltados, ganhoParcelas, mesSalto, faturaDe, receitaFora, cbElegivel, cbValeDia, feriados, ehUtil, proxUtil, simular, aVista, estrategia, taxaDia, diasUteis, rendimento, compararCartoes, REND, findInstallments, joinInstallments, foraDesde, netRefunds, pushInvoice, pullInvoice, cardCharges, limitUsed, merge3, byCategory, merge, blank, invoiceDue, bestCards, split, invoices, applyDue, events, balance, monthSummary, fixedValue, payInvoice, addM, dayIn };
+/* Menu: encaixa blocos de tamanhos diferentes sem sobrepor e dá o tom claro ou escuro que mais difere dos vizinhos */
+function arrumar(itens, cols) {
+  const cheio = new Set(), out = [], k = (r, c) => r + ',' + c;
+  itens.forEach(({ id, w, h }) => {
+    w = Math.max(1, Math.min(cols, w)); h = Math.max(1, h);
+    const cabe = (r, c) => { for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (cheio.has(k(y, x))) return false; return true; };
+    for (let r = 0; ; r++) {
+      let c = 0; while (c + w <= cols && !cabe(r, c)) c++;
+      if (c + w > cols) continue;
+      for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) cheio.add(k(y, x));
+      out.push({ id, w, h, r, c, tom: -1 }); break;
+    }
+  });
+  const junto = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
+  const lado = (a, b) => a.c + a.w === b.c || b.c + b.w === a.c ? junto(a.r, a.r + a.h, b.r, b.r + b.h) : a.r + a.h === b.r || b.r + b.h === a.r ? junto(a.c, a.c + a.w, b.c, b.c + b.w) : 0;
+  const escolhe = a => { const s = [0, 0]; out.forEach(b => { if (b !== a && b.tom >= 0) s[b.tom] += lado(a, b); }); return s[0] === s[1] ? Math.max(0, a.tom) : s[0] < s[1] ? 0 : 1; };
+  for (let v = 0; v < 6; v++) [...out].sort((a, b) => a.r - b.r || a.c - b.c).forEach(a => a.tom = escolhe(a));
+  return out;
+}
+if (typeof module !== 'undefined') module.exports = { arrumar, INDICES, fatorReajuste, estadoDivida, acumulado12, atualizarIndices, taxaMensal, parcelaPrice, taxaDe, numParcelas, tabelaDivida, situacaoDivida, anteciparDivida, gravarDivida, rendaMensal, simularCompra, diaCartao, gastoPorMes, gastoTipico, estimativa, poupanca, custoAnual, painelMes, melhorDia, fixarParcelas, mesesSaltados, ganhoParcelas, mesSalto, faturaDe, receitaFora, cbElegivel, cbValeDia, feriados, ehUtil, proxUtil, simular, aVista, estrategia, taxaDia, diasUteis, rendimento, compararCartoes, REND, findInstallments, joinInstallments, foraDesde, netRefunds, pushInvoice, pullInvoice, cardCharges, limitUsed, merge3, byCategory, merge, blank, invoiceDue, bestCards, split, invoices, applyDue, events, balance, monthSummary, fixedValue, payInvoice, addM, dayIn };
