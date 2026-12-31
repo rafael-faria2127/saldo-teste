@@ -114,6 +114,7 @@ function vDividas() {
     <div class="kpis"><div class="box"><span class="small">Parcelas por mês</span><b>${brl(mes)}</b></div><div class="box"><span class="small">Juros até o fim</span><b class="neg">${brl(soma(x => x.s.juros))}</b></div>${at.some(x => x.d.idx) ? `<div class="box"><span class="small">Reajuste até o fim (previsão)</span><b class="neg">${brl(soma(x => x.s.corr))}</b></div>` : ''}</div>`
     + (renda ? box(bar(mes, renda, `${brl(mes)} de ${brl(renda)} de renda`)) : '');
   if (maior && maior.d.taxa > 0) h += `<div class="best" style="margin:0 0 12px"><span>Os juros mais altos são de <b>${esc(maior.d.name)}</b> (${pctBr(maior.d.taxa)} ao mês). Pagamento extra nela é o que mais economiza por real pago.</span></div>`;
+  h += boxSobra(true);
   h += '<div class="grid">' + l.map(({ d, s }) => box(!s ? row(`<b>${esc(d.name)}</b><br><span class="small">Complete com juros e data</span>`, brl(d.total - d.paid)) + btn('Completar', () => editDebt(d), 'add')
     : row(`<b>${esc(d.name)}</b><br><span class="small">${esc(d.tipo)} · ${d.taxa > 0 ? pctBr(d.taxa) + ' ao mês' : 'sem juros'}${d.idx ? ` · reajuste ${INDICES[d.idx]?.nome || ''} ${quandoReajusta(d)}` : ''}</span>`, `<b>${brl(s.saldo)}</b><br><span class="small">falta</span>`) + bar(d.orig - s.saldo, d.orig, s.faltam ? 'já quitado' : 'Quitada', true)
       + (s.faltam ? row('Parcela', `${brl(s.parcela)}<br><span class="small">próxima ${br(s.prox)}</span>`) + row('Termina em', `<b>${mesCurto(s.fim)}</b><br><span class="small">${plural(s.faltam, 'parcela', 'parcelas')}</span>`) : '')

@@ -158,11 +158,19 @@ const AJUDA = {
     ['Categorias', 'Toque em uma para mudar o nome ou remover. Use + Categoria para criar.'],
     ['Início', 'Escolha quais blocos aparecem.'],
     ['Apagar tudo', 'Remove os dados deste aparelho. Exporte um backup antes.']], 'No exemplo, backup e segurança não aparecem: eles ficam só nos seus dados.'],
+  investir: ['Mostra quanto o seu dinheiro pode virar se você guardar todo mês.', [
+    ['Quanto guardar', 'Digite um valor ou toque em uma sugestão. Comece com o que não faz falta.'],
+    ['Quanto vou ter', 'Escolha de 1 a 20 anos e veja o total, já sem o imposto.'],
+    ['Quando chego a um valor', 'Digite a meta, ou toque em um objetivo seu, e o app diz o mês.'],
+    ['Onde simular', 'Escolha um título do Tesouro, um CDB, a poupança ou outra taxa. As taxas são as de hoje.'],
+    ['Aumentar todo ano', 'O valor mensal pode subir uma porcentagem, como o IPCA, ou um valor fixo em reais.'],
+    ['Atalhos', 'Toque para somar o 13º, as parcelas que vão acabar ou parte de um aumento. O primeiro da lista é o que mais ajuda.'],
+    ['Em dinheiro de hoje', 'É quanto o total compraria agora, porque os preços sobem até lá.']], 'É só uma conta: o app não aplica o dinheiro nem recomenda investimento.'],
   menu: ['Daqui você chega a todas as telas.', [
     ['Ver com números de exemplo', 'Abre o app já preenchido, para você entender como funciona. Seus dados não mudam.'],
     ['Lançar e consultar', 'Despesa e Receita anotam. Saldo confere com o banco. Extrato lista tudo.'],
     ['Compromissos', 'Cartões, Fixas (o que se repete todo mês), Parceladas e Dívidas.'],
-    ['Decidir', 'Cabe no bolso? testa uma compra. Planejar define limites e objetivos.'],
+    ['Decidir', 'Cabe no bolso? testa uma compra. Investir mostra quanto o dinheiro guardado pode virar. Planejar define limites e objetivos.'],
     ['Mais ferramentas', 'Toque para abrir as telas de análise, para quando já estiver acostumado.'],
     ['Bloquear', 'O botão do fim fecha o app com a sua senha.']], 'Nas primeiras semanas, bastam Lançar, Cartões, Fixas e Cabe no bolso?']
 };

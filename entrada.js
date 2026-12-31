@@ -31,13 +31,14 @@ function privacidade() {
    Com conta aberta, os dados reais e a chave saem de cena e ficam em "real". Sem a chave não há como gravar o exemplo por cima. */
 let real = null;
 function telaLimpa() {
-  month = today().slice(0, 7); snapDate = today(); q = ftype = fcat = fonde = calDay = ''; unmarked = {}; ini = {}; sim = simVazio(); exp = newExp(); inc = newInc(); shown = [];
+  month = today().slice(0, 7); snapDate = today(); q = ftype = fcat = fonde = calDay = ''; unmarked = {}; ini = {}; sim = simVazio(); inv = invVazio(); exp = newExp(); inc = newInc(); shown = [];
   $('#toast')?.remove(); anterior = '';
 }
 function abrirExemplo(tela = 'inicio') {
-  if (!demo && key) real = { db, key, salt, iter, rec, secret, aberto, tab, month, ini, exp, inc, sim };
+  if (!demo && key) real = { db, key, salt, iter, rec, secret, aberto, tab, month, ini, exp, inc, sim, inv };
   const p = real ? real.db.prefs : {}; key = secret = rec = null;
   demo = true; treino = {}; telaLimpa(); db = dadosDemo(); applyDue(db);
+  inv = { ...invVazio(), mensal: '300,00', modo: 'meta', meta: '20.000,00', ver: true };
   ['tema', 'dark', 'cor', 'grande', 'lock'].forEach(k => { if (k in p) db.prefs[k] = p[k]; });
   locked = false; aberto = true; seen = Date.now(); tab = tela;
   const el = $('#lock'); el.hidden = true; el.innerHTML = '';
@@ -48,7 +49,7 @@ const iniciarDemo = () => abrirExemplo();
 function voltarReal() {
   const r = real, d = $('#dlg'); if (!r) return;
   if (d.open) d.close();
-  telaLimpa(); demo = false; real = null; ({ db, key, salt, iter, rec, secret, aberto, tab, month, ini, exp, inc, sim } = r);
+  telaLimpa(); demo = false; real = null; ({ db, key, salt, iter, rec, secret, aberto, tab, month, ini, exp, inc, sim, inv } = r);
   boot(); scrollTo(0, 0); toast('Você voltou aos seus dados');
 }
 const usarMeu = () => { if (real) return voltarReal(); criando = true; lockScreen(); };
@@ -73,6 +74,7 @@ const EXEMPLO = {
   resumo: 'A conta completa da sobra do mês, linha por linha.',
   dividas: 'Um empréstimo com juros e a entrada de um apartamento na planta com INCC, que sobe todo mês. Toque em Ver detalhes e teste um pagamento extra.',
   simular: 'Digite R$ 3.000 em 10 vezes e toque em Ver o impacto. O app diz se cabe e o que muda em cada mês.',
+  investir: 'Esta pessoa quer juntar R$ 20.000 guardando R$ 300 por mês. Toque nos atalhos e veja quanto tempo ela ganha.',
   fora: 'Ana comprou no cartão desta pessoa e paga por mês. Aqui se vê quanto ela ainda deve.',
   fluxo: 'O saldo dia a dia. Dá para ver em que dia do mês o dinheiro fica mais curto.',
   ano: 'O ano inteiro em uma tabela, mês a mês.'

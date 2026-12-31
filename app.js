@@ -84,7 +84,7 @@ async function offerBio() {
   d.showModal();
 }
 function lockScreen() {
-  aberto = false; locked = true; window.onLock?.(); secret = null; key = null; rec = null; demo = false; real = null; ini = {}; sim = simVazio(); db = blank(); shown = []; q = ''; exp = newExp(); inc = newInc(); tab = 'inicio';
+  aberto = false; locked = true; window.onLock?.(); secret = null; key = null; rec = null; demo = false; real = null; ini = {}; sim = simVazio(); inv = invVazio(); db = blank(); shown = []; q = ''; exp = newExp(); inc = newInc(); tab = 'inicio';
   const d = $('#dlg'); if (d.open) d.close(); d.innerHTML = '';
   $('#toast')?.remove(); anterior = '';
   $('#app').innerHTML = ''; $('#nav').innerHTML = '';
@@ -615,7 +615,7 @@ async function buscarMercado(forcar) {
   const mudou = !locked && !demo && atualizarIndices(db, mercado.indices || {});
   if (mudou) { applyDue(db); save(); }
   try { localStorage.setItem(KEY + '_mercado', JSON.stringify(mercado)); } catch (x) { }
-  if (!locked && (mudou || ['mercado', 'comparar', 'planejar', 'dividas'].includes(tab)) && !db.prefs.passo && !$('#dlg').open && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName)) render();
+  if (!locked && (mudou || (['mercado', 'comparar', 'planejar', 'dividas', 'parcelas'].includes(tab) || (tab === 'investir' && !inv.ver && !inv.mensal))) && !db.prefs.passo && !$('#dlg').open && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName)) render();
 }
 setInterval(() => { if (!document.hidden) buscarMercado(); }, 3e5);
 function estadoMercado() {
@@ -837,7 +837,7 @@ function vParcelas() {
   let h = '<h1>Compras parceladas</h1>' + box(row('<b>Ainda falta pagar</b>', `<b class="big-lim">${brl(soma(abertas, x => x.falta))}</b>`) + `<div class="small">${abertas.length} ${abertas.length === 1 ? 'compra em andamento' : 'compras em andamento'}</div>`
     + row('Cashback total', `<b class="pos">${brl(soma(compras, x => x.g.cashback))}</b>`) + row('Rendimento possível até quitar', `<b class="pos">${brl(soma(abertas, x => x.g.rend))}</b>`) + row('<b>Ganho possível</b>', `<b class="pos">${brl(soma(compras, x => x.g.cashback) + soma(abertas, x => x.g.rend))}</b>`)
     + '<div class="small">Rendimento líquido estimado, se o dinheiro das parcelas em aberto ficar aplicado de hoje até cada vencimento. Nas compras que outra pessoa paga, o rendimento só existe se ela te entregar o dinheiro antes do vencimento.</div>');
-  h += linhaParcelas(abertas) + btn('Uma nova parcela cabe?', () => abrirSimulador(), 'pri');
+  h += boxSobra() + linhaParcelas(abertas) + btn('Uma nova parcela cabe?', () => abrirSimulador(), 'pri');
   const porCartao = [...new Set(compras.filter(x => x.falta > 0 || x.g.cashback).map(x => x.e.cardId))];
   if (porCartao.length) h += '<h2>Por cartão</h2>' + porCartao.map(id => { const l = abertas.filter(x => x.e.cardId === id), card = by(db.cards, id);
     return box(row(`<b>${esc(nameOf(db.cards, id))}</b><br><span class="small">${card ? 'vence dia ' + card.due + ' · ' + (card.cb ? esc(String(card.cb).replace('.', ',')) + '% de cashback' : 'sem cashback') : ''}</span>`, `<b>${brl(soma(l, x => x.falta))}</b><br><span class="small">falta pagar</span>`) + row('Cashback', brl(soma(compras.filter(x => x.e.cardId === id), x => x.g.cashback))) + row('Rendimento possível', brl(soma(l, x => x.g.rend)))); }).join('') + '<h2>Compras</h2>';
@@ -1179,6 +1179,7 @@ function vInicio() {
   h += bloco('categorias', box(head('Para onde vai o dinheiro', link('Extrato', () => go('extrato'))) + donut(cat)));
   const all = invoices(db), cards = db.cards.filter(c => !c.off).map(c => ({ c, n: all.find(i => i.cardId === c.id && i.open > 0) })).filter(x => x.n);
   h += bloco('compromissos', boxCompromissos(all));
+  h += bloco('guardar', boxGuardar());
   h += bloco('faturas', box(head('Próximas faturas', link('Cartões', () => go('cartoes'))) + (cards.map(({ c, n }) => `<div class="row">${icon(c)}<span><b>${esc(c.name)}</b><br><span class="small">vence ${br(n.due)}</span></span><span>${brl(n.open)}</span></div>`).join('') || '<div class="small">Nenhuma fatura em aberto.</div>')));
   const steps = [...(window.cloudBox ? [['Entrar com Google para sincronizar', cloudOn(), () => go('ajustes')]] : []), ['Guardar o código de recuperação', !!rec, pedirCodigo], ['Fazer um backup', !!db.prefs.backup && diffDays(db.prefs.backup, now) <= 15, () => go('ajustes')], ['Salvar o saldo desta semana', Object.keys(db.snaps).some(d => diffDays(d, now) <= 7), () => go('saldo')], ['Criar um objetivo', db.goals.length > 0, () => go('planejar')], ['Definir um limite de gasto', Object.keys(db.limits).length > 0, () => go('planejar')]];
   const done = steps.filter(x => x[1]).length;
@@ -1314,6 +1315,7 @@ const GUIA = [
   ['Cobrar pelo WhatsApp', 'Em Por Fora, toque em Enviar cobrança na pessoa. O texto sai pronto e você escolhe para quem mandar.'],
   ['Sobra do mês', 'É o saldo no fim do mês menos o saldo no fim do mês anterior. No Resumo aparece a conta: entradas, recebido por fora, saídas e o ajuste do saldo salvo.'],
   ['Dívidas', 'Em Dívidas, informe quanto falta quitar e dois destes três: parcela, quantidade e juros. O app calcula o que faltar. Em Ver detalhes, teste um pagamento extra e veja quanto economiza.'],
+  ['Guardar e investir', 'Em Investir, diga quanto quer guardar por mês. O app mostra quanto teria em alguns anos ou em que mês chega ao valor que você quer.\n\nUse os atalhos: metade do 13º, as parcelas que acabam ou parte de um aumento. O app mostra qual deles é o mais rápido.\n\nO imposto é só sobre o ganho: 22,5% até 6 meses, 20% até 1 ano, 17,5% até 2 anos e 15% depois. A poupança não paga. Títulos do Tesouro têm custódia de 0,20% ao ano, e o Tesouro Selic é isento até R$ 10 mil.\n\nÉ uma simulação com as taxas de hoje, que mudam. Não é recomendação de investimento.'],
   ['Ver com números de exemplo', 'Em qualquer tela, toque em Ver exemplo, ao lado de Como usar. O app abre a mesma tela preenchida com números inventados, e uma faixa amarela avisa que é exemplo.\n\nPode mexer à vontade: nada é gravado e os seus dados ficam guardados. Para voltar, toque em Sair do exemplo.'],
   ['De onde vêm a Selic, o IPCA e os outros', 'O app busca sozinho os valores no Banco Central quando você abre, quando volta para ele e a cada hora em que fica aberto: CDI, Selic, IPCA, dólar, INCC, IGP-M, INPC e TR. A lista do Tesouro Direto é renovada nos dias úteis.\n\nSem internet, ele usa o último valor guardado e mostra a data. A maioria dos índices só muda uma vez por mês, quando o valor oficial sai.'],
   ['Reajuste: INCC, IPCA e outros', 'É um aumento que vem além dos juros: corrige quanto você deve e o valor da parcela.\n\nINCC mede o custo da construção e é comum em imóvel na planta, durante a obra. Depois das chaves, muitos contratos trocam para IGP-M ou IPCA. A TR é comum em financiamento de banco.\n\nPela lei, o reajuste mensal só vale em contrato de imóvel de 36 meses ou mais (Lei 10.931/2004, art. 46). Nos outros, só pode uma vez por ano (Lei 10.192/2001, art. 2º).\n\nNo app, abra a dívida, toque em Editar e escolha o índice que está no contrato. Se a obra atrasou ou o reajuste parece errado, procure o Procon ou um advogado com o contrato em mãos.'],
@@ -1332,8 +1334,8 @@ function tour() {
 }
 
 /* ---------- Menu e Ajustes ---------- */
-const GRUPOS = [['Dia a dia', ['lancar', 'receitas', 'saldo', 'extrato', 'cartoes', 'fixas']], ['Compromissos', ['parcelas', 'dividas', 'simular']], ['App', ['planejar', 'aprender', 'ajustes']]];
-const MAIS = ['resumo', 'painel', 'ano', 'fluxo', 'comparar', 'conferir', 'fora', 'mercado'];
+const GRUPOS = [['Dia a dia', ['lancar', 'receitas', 'saldo', 'extrato', 'cartoes', 'fixas']], ['Compromissos', ['parcelas', 'dividas', 'simular']], ['Futuro', ['investir', 'planejar', 'aprender']], ['App', ['ajustes', 'mercado', 'resumo']]];
+const MAIS = ['painel', 'ano', 'fluxo', 'comparar', 'conferir', 'fora'];
 function vMenu() {
   const grade = ids => '<div class="menu">' + ids.map(id => btn(svg(id) + PAGES.find(p => p[0] === id)[1], () => go(id))).join('') + '</div>';
   return '<h1>Menu</h1>' + (demo ? '' : btn(svg('olho') + '<span><b>Ver com números de exemplo</b><small>Conheça todas as telas já preenchidas. Seus dados não mudam.</small></span>', () => abrirExemplo('inicio'), 'verex')) + GRUPOS.map(([g, ids]) => `<h2>${g}</h2>` + grade(ids)).join('') + '<details class="box mais"><summary><b>Mais ferramentas</b></summary>' + grade(MAIS) + '</details>' + btn(svg('cadeado') + (real ? ' Bloquear o app' : demo ? ' Sair do exemplo' : ' Bloquear o app'), () => lockScreen(), 'add lockbtn');
@@ -1406,13 +1408,13 @@ function valid(o) {
 /* ---------- base ---------- */
 const ICONS = { dividas: 'M4 20V9l8-5 8 5v11M9 20v-6h6v6M4 20h16', simular: 'M5 3h14v18H5zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01', fatura: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', parcelas: 'M4 6h16M4 12h11M4 18h6', conferir: 'M4 6h16v12H4zM4 10h16M8 15l2 2 4-4', cadeado: 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3', olho: 'M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6', fechado: 'M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6zM4 20L20 4', inicio: 'M4 11l8-7 8 7M6 10v10h12V10', extrato: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', lancar: 'M12 5v14M5 12h14', cartoes: 'M3 6h18v12H3zM3 10h18', receitas: 'M12 3v12M7 10l5 5 5-5M4 20h16',
   saldo: 'M4 7h15v12H4zM4 7l11-3v3M15 13h1', fixas: 'M5 5h14v15H5zM5 10h14M8 3v4M16 3v4', resumo: 'M5 20v-7M12 20V4M19 20v-11', menu: 'M4 7h16M4 12h16M4 17h16',
-  comparar: 'M7 4v16M17 4v16M4 8h6M14 16h6', painel: 'M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z', mercado: 'M4 4v16h16M8 15l3-4 3 2 5-6', calendario: 'M5 5h14v15H5zM5 10h14M9 14h.01M15 14h.01', planejar: 'M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 12l7-7', fora: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M3 20c0-4 3-6 6-6s6 2 6 6M17 8v6M14 11h6',
+  comparar: 'M7 4v16M17 4v16M4 8h6M14 16h6', painel: 'M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z', mercado: 'M4 4v16h16M8 15l3-4 3 2 5-6', investir: 'M12 21v-9M12 12c0-4 3-6 7-6 0 4-3 6-7 6zM12 15c0-3-2.500-5-6-5 0 3 2.500 5 6 5zM8 21h8', calendario: 'M5 5h14v15H5zM5 10h14M9 14h.01M15 14h.01', planejar: 'M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 12l7-7', fora: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M3 20c0-4 3-6 6-6s6 2 6 6M17 8v6M14 11h6',
   fluxo: 'M4 5h16v14H4zM4 10h16M10 5v14', ano: 'M4 19l5-6 4 3 7-9', aprender: 'M12 6c-3-2-6-2-8-1v13c2-1 5-1 8 1 3-2 6-2 8-1V5c-2-1-5-1-8 1zM12 6v13', ajustes: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4' };
 const svg = id => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[id]}"/></svg>`;
 const PAGES = [['inicio', 'Início', vInicio], ['extrato', 'Extrato', vExtrato], ['lancar', 'Despesa', vLancar], ['receitas', 'Receita', vReceitas], ['cartoes', 'Cartões', vCartoes], ['comparar', 'Comparar', vComparar], ['mercado', 'Mercado', vMercado], ['fatura', 'Faturas', vFatura], ['parcelas', 'Parceladas', vParcelas], ['conferir', 'Conferir limite', vConferir], ['saldo', 'Saldo', vSaldo], ['fixas', 'Fixas', vFixas],
-  ['calendario', 'Calendário', vCalendario], ['planejar', 'Planejar', vPlanejar], ['painel', 'Painel', vPainel], ['resumo', 'Resumo', vResumo], ['dividas', 'Dívidas', vDividas], ['simular', 'Cabe no bolso?', vSimular], ['fora', 'Por Fora', vFora], ['fluxo', 'Fluxo diário', vFluxo], ['ano', 'Ano', vAno], ['aprender', 'Aprender', vAprender], ['ajustes', 'Ajustes', vAjustes], ['menu', 'Menu', vMenu]];
+  ['calendario', 'Calendário', vCalendario], ['planejar', 'Planejar', vPlanejar], ['painel', 'Painel', vPainel], ['resumo', 'Resumo', vResumo], ['dividas', 'Dívidas', vDividas], ['simular', 'Cabe no bolso?', vSimular], ['investir', 'Investir', vInvestir], ['fora', 'Por Fora', vFora], ['fluxo', 'Fluxo diário', vFluxo], ['ano', 'Ano', vAno], ['aprender', 'Aprender', vAprender], ['ajustes', 'Ajustes', vAjustes], ['menu', 'Menu', vMenu]];
 const PHONE = ['inicio', 'calendario', 'lancar', 'cartoes', 'menu'];
-const DESK = ['extrato', 'receitas', 'saldo', 'fixas', 'parcelas', 'dividas', 'simular', 'planejar', 'ajustes'];
+const DESK = ['extrato', 'receitas', 'saldo', 'fixas', 'parcelas', 'dividas', 'simular', 'investir', 'planejar', 'ajustes'];
 const NAV = [...PHONE.slice(0, 4), ...DESK, 'menu'];
 const CORES = [['verde', 'Verde'], ['azul', 'Azul'], ['roxo', 'Roxo'], ['grafite', 'Grafite']];
 const tema = () => db.prefs.tema || (db.prefs.dark ? 'dark' : 'light');
@@ -1423,7 +1425,7 @@ function aparencia() {
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = getComputedStyle(r).getPropertyValue('--bg').trim();
 }
 escuroSistema.addEventListener('change', () => { if (!locked) aparencia(); });
-const BLOCOS = [['como', 'Como está o mês'], ['proximos', 'Próximos 15 dias'], ['previsto', 'Saldo previsto'], ['fluxo', 'Entra x Sai'], ['categorias', 'Para onde vai o dinheiro'], ['compromissos', 'Parcelas e dívidas'], ['faturas', 'Próximas faturas'], ['passos', 'Próximos passos'], ['objetivos', 'Objetivos']];
+const BLOCOS = [['como', 'Como está o mês'], ['proximos', 'Próximos 15 dias'], ['previsto', 'Saldo previsto'], ['fluxo', 'Entra x Sai'], ['categorias', 'Para onde vai o dinheiro'], ['compromissos', 'Parcelas e dívidas'], ['guardar', 'Guardar e investir'], ['faturas', 'Próximas faturas'], ['passos', 'Próximos passos'], ['objetivos', 'Objetivos']];
 const bloco = (id, html) => (db.prefs.ocultos || []).includes(id) ? '' : html;
 function personalizar() {
   form('O que aparece no Início', BLOCOS.map(([k, t]) => ({ k, label: t, type: 'checkbox', value: !(db.prefs.ocultos || []).includes(k) })), o => { db.prefs.ocultos = BLOCOS.map(b => b[0]).filter(k => !o[k]); });
