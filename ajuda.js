@@ -61,8 +61,9 @@ const AJUDA = {
     ['CDI e Selic', 'São a base do rendimento de contas e investimentos simples.'],
     ['IPCA', 'É a inflação: quanto os preços subiram.'],
     ['Dólar', 'É a cotação de referência do Banco Central.'],
-    ['Atualizar', 'Toque em Atualizar agora, com internet. Sem internet, fica o último valor, com a data.'],
-    ['Tesouro Direto', 'Lista os títulos com taxa e preço na data informada. Nesta versão de teste, essa lista não se atualiza sozinha.']], 'São só informações, não recomendação de investimento.'],
+    ['INCC, IGP-M, INPC e TR', 'São os índices que reajustam contratos, como imóvel na planta e financiamento.'],
+    ['Atualização', 'É automática, sempre que há internet. No topo aparece o dia e a hora. Sem internet, fica o último valor, com a data.'],
+    ['Tesouro Direto', 'Lista os títulos com taxa e preço na data informada. É renovada sozinha nos dias úteis.']], 'São só informações, não recomendação de investimento.'],
   fatura: ['Mostra tudo que está em cada fatura e para onde foi o dinheiro.', [
     ['Escolher o cartão', 'Toque no nome dele, ou em Todos para somar.'],
     ['Trocar de mês', 'Use as setas ou toque em um mês, no fim da tela.'],
@@ -120,7 +121,9 @@ const AJUDA = {
     ['Ver quem te deve', 'Toque em Quem me deve.']], 'Use as setas do topo para ver outros meses.'],
   dividas: ['Junte aqui empréstimos, financiamentos e acordos, para saber quanto paga de juros e quando fica livre.', [
     ['Cadastrar', 'Toque em + Nova dívida. Informe quanto falta quitar e o que souber. O app descobre os juros, a parcela ou quantas faltam.'],
-    ['Ver detalhes', 'Mostra os juros de cada mês e o mês em que termina.'],
+    ['Colocar o reajuste', 'Se o contrato tem INCC, IPCA, IGP-M, TR ou uma porcentagem por ano, escolha em Tem reajuste além dos juros? O app mostra quanto a parcela deve subir.'],
+    ['Imóvel na planta', 'Cadastre as parcelas da obra com o INCC. O valor das chaves vai em outra dívida, com 1 parcela na data da entrega. Se for financiar no banco, não cadastre esse valor. Depois das chaves, veja no contrato qual índice passa a valer e troque em Editar dívida.'],
+    ['Ver detalhes', 'Mostra os juros e o reajuste de cada mês e quando termina.'],
     ['Testar um pagamento extra', 'Em Ver detalhes, digite um valor. O app mostra quanto economiza e quantos meses adianta.'],
     ['Registrar o pagamento extra', 'Pague primeiro com o credor e depois toque em Registrar pagamento extra.'],
     ['Comparar com a renda', 'A barra mostra quanto do que você recebe vai para dívidas.']], 'As parcelas já entram no saldo previsto: não lance de novo. O contrato pode ter seguro ou tarifa, então confirme com o credor o valor para quitar.'],
@@ -154,8 +157,9 @@ const AJUDA = {
     ['Aparência', 'Escolha tema claro ou escuro, a cor e letra grande.'],
     ['Categorias', 'Toque em uma para mudar o nome ou remover. Use + Categoria para criar.'],
     ['Início', 'Escolha quais blocos aparecem.'],
-    ['Apagar tudo', 'Remove os dados deste aparelho. Exporte um backup antes.']], 'No treino, backup e segurança só aparecem depois que você começa com os seus dados.'],
+    ['Apagar tudo', 'Remove os dados deste aparelho. Exporte um backup antes.']], 'No exemplo, backup e segurança não aparecem: eles ficam só nos seus dados.'],
   menu: ['Daqui você chega a todas as telas.', [
+    ['Ver com números de exemplo', 'Abre o app já preenchido, para você entender como funciona. Seus dados não mudam.'],
     ['Lançar e consultar', 'Despesa e Receita anotam. Saldo confere com o banco. Extrato lista tudo.'],
     ['Compromissos', 'Cartões, Fixas (o que se repete todo mês), Parceladas e Dívidas.'],
     ['Decidir', 'Cabe no bolso? testa uma compra. Planejar define limites e objetivos.'],
@@ -178,7 +182,10 @@ const AJUDA_FORM = [
   [/^(Nova|Editar) dívida/, ['Você não precisa saber tudo: o app calcula o que faltar.', [
     ['Quanto falta para quitar', 'É o valor para pagar tudo hoje. Peça ao credor ou veja no app do banco.'],
     ['O que você não sabe?', 'Escolha juros, parcela ou quantas faltam, e preencha os outros dois.'],
-    ['Juros', 'Veja no contrato se é ao mês ou ao ano e escolha a opção certa.']]]],
+    ['Juros', 'Veja no contrato se é ao mês ou ao ano e escolha a opção certa.'],
+    ['Reajuste', 'É um aumento além dos juros. Procure no contrato as palavras correção monetária, reajuste ou o nome do índice.'],
+    ['Todo mês ou uma vez por ano?', 'O contrato diz. Reajuste mensal só é permitido em contrato de imóvel de 36 meses ou mais.'],
+    ['Quanto deve subir', 'Pode deixar vazio: o app usa o que o índice somou nos últimos 12 meses.']]]],
   [/^Lançar estorno/, ['Use quando a loja devolver o dinheiro no cartão.', [
     ['Compra inteira', 'Escolha a compra e deixe o valor vazio.'],
     ['Só uma parte', 'Escolha a compra e digite o valor devolvido.']]]],
@@ -204,7 +211,8 @@ function porAjuda(tela) {
   if (!AJUDA[tela]) return;
   let e = h; while (e.parentElement !== app) e = e.parentElement;
   if (e.querySelector('.hero, .box')) e = h.closest('.top') || h; // o título pode estar dentro da grade
-  e.insertAdjacentHTML('afterend', blocoAjuda(AJUDA[tela], tela, ajudaAberta === tela));
+  const passo = !!db.prefs.passo;
+  e.insertAdjacentHTML('afterend', `<div class="guia">${blocoAjuda(AJUDA[tela], tela, ajudaAberta === tela)}${demo || tab === 'menu' ? '' : btn(svg('olho') + '<span>Ver exemplo</span>', () => abrirExemplo(passo || !EXEMPLO[tab] ? 'inicio' : tab), 'verexemplo')}</div>${avisoExemplo()}`);
 }
 const ajudaForm = titulo => { const a = AJUDA_FORM.find(([r]) => r.test(titulo)); return a ? blocoAjuda(a[1]) : ''; };
 document.addEventListener('toggle', e => { const t = e.target.dataset?.ajuda; if (t && t === ajudaTela) ajudaAberta = e.target.open ? t : ''; }, true);

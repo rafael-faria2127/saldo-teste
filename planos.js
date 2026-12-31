@@ -6,10 +6,32 @@ const mesCurto = m => MES[+m.slice(5, 7) - 1].slice(0, 3).toLowerCase() + '/' + 
 const pctBr = (v, c = 2) => v.toLocaleString('pt-BR', { maximumFractionDigits: c }) + '%';
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 const lerPct = t => Number(String(t).replace('%', '').replace(',', '.').trim() || 0);
-const TIPOS = ['Empréstimo', 'Financiamento', 'Fatura ou cheque especial', 'Acordo', 'Pessoa', 'Outra'];
+const TIPOS = ['Empréstimo', 'Financiamento', 'Imóvel na planta', 'Terreno ou lote', 'Fatura ou cheque especial', 'Acordo', 'Pessoa', 'Outra'];
+/* índice em 12 meses: o buscado no Banco Central ou, sem internet, a última referência conhecida */
+const REF_INDICES = { ate: '2026-12', v: { incc: 6.78, inccdi: 6.65, igpm: 6.73, ipca: 4.82, inpc: 4.89, tr: 1.95 } };
+function anoIndice(k) {
+  const s = (mercado.indices || {})[k], ate = s && Object.keys(s).sort().pop(), v = ate ? acumulado12(s, ate) : null;
+  return v === null ? { v: REF_INDICES.v[k] || 0, ate: REF_INDICES.ate } : { v, ate };
+}
+const OP_REAJUSTE = [['', 'Não, a parcela é sempre a mesma'], ['incc', 'INCC-M (imóvel na planta)'], ['inccdi', 'INCC-DI (imóvel na planta)'], ['igpm', 'IGP-M'], ['ipca', 'IPCA (inflação)'], ['inpc', 'INPC'], ['tr', 'TR (financiamento de banco)'], ['fixo', 'Uma porcentagem escrita no contrato']];
+const quandoReajusta = d => d.freq === 'ano' ? 'uma vez por ano' : 'todo mês';
+/* mostra só os campos do reajuste que valem para a escolha e explica o efeito em reais */
+function previaReajuste() {
+  const d = $('#dlg'), v = k => d.querySelector('#f_' + k), e = document.createElement('div');
+  e.className = 'best'; e.id = 'previaReaj'; e.setAttribute('aria-live', 'polite'); e.style.marginTop = '12px'; v('reaj').after(e);
+  const ver = (k, sim) => { v(k).style.display = sim ? '' : 'none'; d.querySelector(`label[for=f_${k}]`).style.display = sim ? '' : 'none'; };
+  const f = () => {
+    const k = v('idx').value, fixo = k === 'fixo', ano = v('freq').value === 'ano', p = cents(v('parcela').value);
+    ver('freq', !!k); ver('reajMes', k && ano); ver('reaj', !!k); e.style.display = k ? '' : 'none';
+    if (!k) return;
+    const r = fixo ? null : anoIndice(k), txt = v('reaj').value.trim(), pct = txt ? lerPct(txt) : r ? Math.max(0, r.v) : 0;
+    e.innerHTML = `<span>${r ? `O ${INDICES[k].nome} somou <b>${pctBr(r.v)}</b> em 12 meses, até ${mesCurto(r.ate)}. ` : ''}${pct > 0 && p > 0 && v('calc').value !== 'parcela' ? `Subindo ${pctBr(pct)} ao ano, a parcela de ${brlRaw(p)} vira cerca de <b>${brlRaw(Math.round(p * (1 + pct / 100)))}</b> em 12 meses. ` : ''}${ano ? '' : 'Reajuste todo mês só é permitido em contrato de imóvel de 36 meses ou mais. Confira no seu.'}</span>`;
+  };
+  ['idx', 'freq', 'reaj', 'parcela', 'calc'].forEach(k => { v(k).addEventListener('input', f); v(k).addEventListener('change', f); }); f();
+}
 function editDebt(d, pre) {
   const s = d && d.start ? situacaoDivida(d) : null;
-  const n = s ? { ...d, saldo: s.saldo, n: s.faltam, prox: s.prox || '' } : d ? { name: d.name, tipo: 'Outra', saldo: Math.max(0, d.total - d.paid), n: d.months, taxa: 0, calc: 'parcela' }
+  const n = s ? { ...d, ...estadoDivida(d, today(), s), n: s.faltam, prox: s.prox || '' } : d ? { name: d.name, tipo: 'Outra', saldo: Math.max(0, d.total - d.paid), n: d.months, taxa: 0, calc: 'parcela' }
     : { name: '', tipo: 'Empréstimo', saldo: 0, n: '', taxa: '', calc: 'juros', ...pre };
   form(d ? 'Editar dívida' : 'Nova dívida', [
     { k: 'name', label: 'Nome (ex.: Empréstimo do banco)', value: n.name }, { k: 'tipo', label: 'Tipo', type: 'select', value: n.tipo, options: TIPOS.map(t => [t, t]) },
@@ -17,10 +39,22 @@ function editDebt(d, pre) {
     { k: 'calc', label: 'O que você não sabe? O app calcula', type: 'select', value: n.calc, options: [['juros', 'Os juros'], ['parcela', 'O valor da parcela'], ['n', 'Quantas parcelas faltam']] },
     { k: 'parcela', label: 'Valor da parcela (R$)', type: 'money', value: n.parcela }, { k: 'n', label: 'Parcelas que faltam', type: 'number', value: n.n },
     { k: 'taxa', label: 'Juros em % (ex.: 2,9 · sem juros = 0)', value: n.taxa === '' ? '' : String(+(+n.taxa || 0).toFixed(4)).replace('.', ',') }, { k: 'per', label: 'Esses juros são', type: 'select', value: 'mes', options: [['mes', 'ao mês'], ['ano', 'ao ano']] },
+    { k: 'idx', label: 'Tem reajuste além dos juros?', type: 'select', value: n.idx || '', options: OP_REAJUSTE },
+    { k: 'freq', label: 'De quanto em quanto tempo reajusta?', type: 'select', value: n.freq || 'mes', options: [['mes', 'Todo mês'], ['ano', 'Uma vez por ano']] },
+    { k: 'reajMes', label: 'Mês do próximo reajuste', type: 'month', value: n.idx && n.freq === 'ano' ? n.reajMes : addM(today().slice(0, 7), 12) },
+    { k: 'reaj', label: 'Quanto deve subir por ano, em % (vazio = igual aos últimos 12 meses)', value: n.idx && !n.reajAuto ? String(+n.reaj || 0).replace('.', ',') : '' },
     { k: 'prox', label: 'Próxima parcela vence em', type: 'date', value: n.prox || dayIn(addM(today().slice(0, 7), 1), +today().slice(8)) }, { k: 'accountId', label: 'Sai de qual conta', type: 'select', value: n.accountId, options: opts(db.accounts) }
   ], o => {
     if (!need(o.name && o.saldo > 0, 'Preencha o nome e quanto falta para quitar.') || !need(o.prox && o.prox >= today(), 'A próxima parcela precisa ser de hoje em diante.')) return false;
     if (!need(!(d && db.fixedPaid[`div-${d.id}|${o.prox.slice(0, 7)}`]), 'A parcela desse mês já foi paga. Escolha o mês seguinte.')) return false;
+    const reajuste = { idx: '', freq: '', reajMes: '', reaj: 0, reajAuto: false, ind: {} };
+    if (o.idx) {
+      const reaj = o.reaj ? lerPct(o.reaj) : o.idx === 'fixo' ? NaN : +Math.max(0, anoIndice(o.idx).v).toFixed(2);
+      if (!need(reaj >= 0 && reaj <= 100, o.idx === 'fixo' && !o.reaj ? 'Digite a porcentagem de reajuste que está no contrato.' : 'Confira o reajuste: de 0 a 100% ao ano.')) return false;
+      if (!need(o.freq !== 'ano' || (/^\d{4}-\d{2}$/.test(o.reajMes) && o.reajMes >= today().slice(0, 7)), 'Escolha o mês do próximo reajuste, de agora em diante.')) return false;
+      const igual = d && d.idx === o.idx && d.freq === o.freq; // mesmo índice: o que já saiu oficialmente continua valendo
+      Object.assign(reajuste, { idx: o.idx, freq: o.freq, reajMes: o.freq === 'ano' ? o.reajMes : '', reaj, reajAuto: o.idx !== 'fixo' && !o.reaj, ind: igual ? d.ind || {} : {} });
+    }
     let taxa = lerPct(o.taxa), { parcela, n: q } = o;
     if (o.calc !== 'n' && !need(Number.isInteger(q) && q >= 1 && q <= 600, 'Parcelas que faltam: de 1 a 600.')) return false;
     if (o.calc !== 'parcela' && !need(parcela > 0, 'Digite o valor da parcela.')) return false;
@@ -37,34 +71,37 @@ function editDebt(d, pre) {
       }
     }
     const dia = s && o.prox === s.prox ? d.day : +o.prox.slice(8), x = d || { id: uid() };
-    Object.assign(x, { name: o.name, tipo: o.tipo, calc: o.calc, saldo: o.saldo, orig: Math.max(o.saldo, (d && (d.orig || d.total)) || 0), taxa, parcela, n: q, start: o.prox.slice(0, 7), day: dia, accountId: o.accountId });
+    Object.assign(x, { name: o.name, tipo: o.tipo, calc: o.calc, saldo: o.saldo, orig: Math.max(o.saldo, (d && (d.orig || d.total)) || 0), taxa, parcela, n: q, start: o.prox.slice(0, 7), day: dia, accountId: o.accountId, base: n.base && o.saldo === n.saldo && o.parcela === n.parcela ? n.base : today().slice(0, 7), ...reajuste });
     if (!d) db.debts.push(x);
-    gravarDivida(db, x); applyDue(db);
+    gravarDivida(db, x); if (!demo) atualizarIndices(db, mercado.indices || {}); applyDue(db);
   }, d && (() => sure('Remover a dívida? O que já foi pago continua no histórico.') && tirarDivida(d)));
+  previaReajuste();
 }
 const tirarDivida = d => { gravarDivida(db, { ...d, saldo: 0, n: 0 }); db.debts = db.debts.filter(y => y !== d); return true; };
 function verDivida(d) {
   const s = situacaoDivida(d), g = $('#dlg');
-  const linhas = s.rows.map(r => `<tr><td>${mesCurto(r.date)}</td><td>${money(r.parcela)}</td><td>${money(r.juros)}</td><td>${money(r.saldo)}</td></tr>`).join('');
+  const linhas = s.rows.map(r => `<tr><td>${mesCurto(r.date)}</td><td>${money(r.parcela)}</td><td>${money(r.juros)}</td>${d.idx ? `<td>${money(r.corr)}</td>` : ''}<td>${money(r.saldo)}</td></tr>`).join('');
   const dica = '<span>Digite um valor para ver quanto economiza.</span>';
   g.innerHTML = `<h2 style="margin-top:0">${esc(d.name)}</h2>` + row('Falta para quitar', `<b>${brl(s.saldo)}</b>`) + row('Juros', `${pctBr(d.taxa)} ao mês<br><span class="small">${pctBr(((1 + d.taxa / 100) ** 12 - 1) * 100, 1)} ao ano</span>`)
-    + row('Até o fim você ainda paga', brl(s.total)) + row('Só de juros', `<b class="neg">${brl(s.juros)}</b>`) + row('Termina em', s.fim ? mesCurto(s.fim) : 'quitada')
+    + row('Até o fim você ainda paga', brl(s.total)) + row('Só de juros', `<b class="neg">${brl(s.juros)}</b>`)
+    + (d.idx && s.faltam ? row(`Só de reajuste<br><span class="small">${INDICES[d.idx]?.nome || 'Reajuste'}, ${quandoReajusta(d)}</span>`, `<b class="neg">${brl(s.corr)}</b><br><span class="small">previsão</span>`) + row(`Parcela agora<br><span class="small">e a última, em ${mesCurto(s.fim)}</span>`, `${brl(s.parcela)}<br><b>${brl(s.rows[s.rows.length - 1].parcela)}</b>`) : '')
+    + row('Termina em', s.fim ? mesCurto(s.fim) : 'quitada') + (d.idx && s.faltam ? `<div class="small">Previsão com ${pctBr(+d.reaj || 0)} ao ano. ${d.idx === 'fixo' ? '' : 'Quando o índice oficial sai, o app troca a previsão por ele. '}Se o boleto vier diferente, toque em Editar dívida e coloque os valores dele.</div>` : '')
     + (s.faltam ? `<h2>E se eu pagar um valor extra?</h2><label for="extra" style="margin-top:0">Valor extra hoje (R$)</label><input id="extra" inputmode="decimal" placeholder="0,00"><div id="extrares" class="best" style="margin-top:12px">${dica}</div>` + btn('Registrar pagamento extra', () => {
       const v = cents(g.querySelector('#extra').value);
       if (!need(v > 0 && v <= s.saldo, `Digite um valor até ${brlRaw(s.saldo)}.`)) return;
       if (!sure(`Registrar ${brlRaw(v)} pago hoje, saindo de ${nameOf(db.accounts, d.accountId)}? O app só anota: faça o pagamento com o credor.`)) return;
       const a = anteciparDivida(d, v);
       db.expenses.push({ id: uid(), ts: Date.now(), value: v, date: today(), desc: 'Extra: ' + d.name, cat: db.cats.includes('Dívidas') ? 'Dívidas' : 'Geral', method: 'Pix', cardId: '', accountId: d.accountId, n: 1, personId: '' });
-      Object.assign(d, { saldo: a.saldo, n: a.faltam, start: s.prox.slice(0, 7), calc: 'n' });
+      Object.assign(d, { saldo: a.saldo, n: a.faltam, start: s.prox.slice(0, 7), calc: 'n', ...(d.idx && a.saldo ? { parcela: a.parcela, base: a.base, reajMes: a.reajMes } : {}) });
       gravarDivida(db, d); g.close(); commit();
-    }, 'add') + `<details class="passos"><summary>Ver mês a mês</summary><div class="scroll"><table><tr><th>Mês</th><th>Parcela</th><th>Juros</th><th>Falta</th></tr>${linhas}</table></div></details>` : '')
+    }, 'add') + `<details class="passos"><summary>Ver mês a mês</summary><div class="scroll"><table><tr><th>Mês</th><th>Parcela</th><th>Juros</th>${d.idx ? '<th>Reaj.</th>' : ''}<th>Falta</th></tr>${linhas}</table></div></details>` : '')
     + btn('Editar dívida', () => { g.close(); editDebt(d); }, 'pri') + btn('Fechar', () => g.close(), 'add');
   const campo = g.querySelector('#extra');
   if (campo) campo.addEventListener('input', () => {
     const v = cents(campo.value), r = g.querySelector('#extrares');
     if (!(v > 0)) r.innerHTML = dica;
-    else if (v >= s.saldo) r.innerHTML = `<span>Com <b>${brl(s.saldo)}</b> você quita hoje e deixa de pagar <b>${brl(s.juros)}</b> de juros.</span>`;
-    else { const a = anteciparDivida(d, v); r.innerHTML = `<span>Economiza <b>${brl(a.economia)}</b> de juros e termina <b>${a.meses ? plural(a.meses, 'mês', 'meses') + ' antes' : 'no mesmo mês'}</b>, em ${mesCurto(a.fim)}.</span>`; }
+    else if (v >= s.saldo) r.innerHTML = `<span>Com <b>${brl(s.saldo)}</b> você quita hoje e deixa de pagar <b>${brl(s.juros + s.corr)}</b> de juros${d.idx ? ' e reajuste' : ''}.</span>`;
+    else { const a = anteciparDivida(d, v); r.innerHTML = `<span>Economiza <b>${brl(a.economia)}</b> de juros${d.idx ? ' e reajuste,' : ''} e termina <b>${a.meses ? plural(a.meses, 'mês', 'meses') + ' antes' : 'no mesmo mês'}</b>, em ${mesCurto(a.fim)}.</span>`; }
   });
   g.showModal();
 }
@@ -74,11 +111,11 @@ function vDividas() {
   let h = '<h1>Dívidas</h1>';
   if (!l.length) return h + box('<h2>Nenhuma dívida cadastrada</h2><p>Tem empréstimo, financiamento ou acordo? Cadastre para ver quanto paga de juros e em que mês fica livre.</p>') + btn('+ Nova dívida', () => editDebt(), 'pri') + '<p class="small">Compra parcelada no cartão fica em Parceladas, para não contar duas vezes.</p>';
   if (at.length) h += `<div class="hero">Falta para quitar tudo<b class="big">${brl(soma(x => x.s.saldo))}</b><span class="soft">Livre em ${mesCurto(at.map(x => x.s.fim).sort().pop())}, se nada mudar</span></div>
-    <div class="kpis"><div class="box"><span class="small">Parcelas por mês</span><b>${brl(mes)}</b></div><div class="box"><span class="small">Juros até o fim</span><b class="neg">${brl(soma(x => x.s.juros))}</b></div></div>`
+    <div class="kpis"><div class="box"><span class="small">Parcelas por mês</span><b>${brl(mes)}</b></div><div class="box"><span class="small">Juros até o fim</span><b class="neg">${brl(soma(x => x.s.juros))}</b></div>${at.some(x => x.d.idx) ? `<div class="box"><span class="small">Reajuste até o fim (previsão)</span><b class="neg">${brl(soma(x => x.s.corr))}</b></div>` : ''}</div>`
     + (renda ? box(bar(mes, renda, `${brl(mes)} de ${brl(renda)} de renda`)) : '');
   if (maior && maior.d.taxa > 0) h += `<div class="best" style="margin:0 0 12px"><span>Os juros mais altos são de <b>${esc(maior.d.name)}</b> (${pctBr(maior.d.taxa)} ao mês). Pagamento extra nela é o que mais economiza por real pago.</span></div>`;
   h += '<div class="grid">' + l.map(({ d, s }) => box(!s ? row(`<b>${esc(d.name)}</b><br><span class="small">Complete com juros e data</span>`, brl(d.total - d.paid)) + btn('Completar', () => editDebt(d), 'add')
-    : row(`<b>${esc(d.name)}</b><br><span class="small">${esc(d.tipo)} · ${d.taxa > 0 ? pctBr(d.taxa) + ' ao mês' : 'sem juros'}</span>`, `<b>${brl(s.saldo)}</b><br><span class="small">falta</span>`) + bar(d.orig - s.saldo, d.orig, s.faltam ? 'já quitado' : 'Quitada', true)
+    : row(`<b>${esc(d.name)}</b><br><span class="small">${esc(d.tipo)} · ${d.taxa > 0 ? pctBr(d.taxa) + ' ao mês' : 'sem juros'}${d.idx ? ` · reajuste ${INDICES[d.idx]?.nome || ''} ${quandoReajusta(d)}` : ''}</span>`, `<b>${brl(s.saldo)}</b><br><span class="small">falta</span>`) + bar(d.orig - s.saldo, d.orig, s.faltam ? 'já quitado' : 'Quitada', true)
       + (s.faltam ? row('Parcela', `${brl(s.parcela)}<br><span class="small">próxima ${br(s.prox)}</span>`) + row('Termina em', `<b>${mesCurto(s.fim)}</b><br><span class="small">${plural(s.faltam, 'parcela', 'parcelas')}</span>`) : '')
       + `<div class="acts">${btn('Ver detalhes', () => verDivida(d))}${s.faltam ? '' : btn('Tirar da lista', () => { tirarDivida(d); commit(); })}</div>`)).join('') + '</div>';
   return h + btn('+ Nova dívida', () => editDebt(), 'pri') + btn('Simular um novo empréstimo ou compra', () => go('simular'), 'add');

@@ -628,26 +628,80 @@ function numParcelas(saldo, taxa, parcela) {
   }
   return n;
 }
+/* ---------- Reajuste (INCC, IPCA...): corrige o saldo e a parcela, além dos juros ----------
+   d.idx: índice ('' = sem reajuste, 'fixo' = % do contrato) · d.freq: 'mes' ou 'ano' · d.reaj: previsão em % ao ano
+   d.reajMes: mês do reajuste anual · d.base: mês em que saldo e parcela foram informados · d.ind[mês]: % oficial já conhecido
+   atraso: de quantos meses antes vem o índice aplicado (os que saem depois do fim do mês usam dois) */
+const INDICES = {
+  incc: { nome: 'INCC-M', serie: 7456, atraso: 1 }, inccdi: { nome: 'INCC-DI', serie: 192, atraso: 2 }, igpm: { nome: 'IGP-M', serie: 189, atraso: 1 },
+  ipca: { nome: 'IPCA', serie: 433, atraso: 2 }, inpc: { nome: 'INPC', serie: 188, atraso: 2 }, tr: { nome: 'TR', serie: 7811, atraso: 1 }, fixo: { nome: 'Reajuste do contrato' }
+};
+/* último mês em que os valores informados ainda valem sem reajuste mensal */
+const cobertoAte = d => { const m = addM(d.base || d.start, d.base ? 1 : 0); return m < d.start ? m : d.start; };
+const temReajuste = (d, ym) => !d.idx ? false : d.freq === 'ano' ? ym >= cobertoAte(d) && ym >= (d.reajMes || '') && ym.slice(5) === (d.reajMes || d.start).slice(5) : ym > cobertoAte(d);
+const pctReajuste = (d, ym) => { const v = (d.ind || {})[ym]; return Number.isFinite(v) ? v : d.freq === 'ano' ? +d.reaj || 0 : taxaMensal(+d.reaj || 0); };
+/* fator acumulado dos reajustes de um mês até outro, incluindo os dois */
+function fatorReajuste(d, de, ate) {
+  let f = 1; if (!d.idx) return f;
+  const ini = cobertoAte(d);
+  for (let m = de > ini ? de : ini, k = 0; m <= ate && k < 1200; m = addM(m, 1), k++) if (temReajuste(d, m)) f *= 1 + pctReajuste(d, m) / 100;
+  return f;
+}
 /* mês a mês até quitar; a última parcela acerta os centavos */
 function tabelaDivida(d) {
-  const rows = []; let saldo = d.saldo;
+  const rows = []; let saldo = d.saldo, fator = 1, de = d.idx ? cobertoAte(d) : '';
   for (let k = 0; k < d.n && saldo > 0; k++) {
-    const juros = Math.round(saldo * d.taxa / 100), parcela = k === d.n - 1 ? saldo + juros : Math.min(d.parcela, saldo + juros);
+    const ym = addM(d.start, k); let corr = 0;
+    if (d.idx) { const f = fatorReajuste(d, de, ym); corr = Math.round(saldo * (f - 1)); saldo += corr; fator *= f; de = addM(ym, 1); }
+    const juros = Math.round(saldo * d.taxa / 100), parcela = k === d.n - 1 ? saldo + juros : Math.min(Math.round(d.parcela * fator), saldo + juros);
     saldo += juros - parcela;
-    rows.push({ date: dayIn(addM(d.start, k), d.day), parcela, juros, saldo });
+    rows.push({ date: dayIn(ym, d.day), parcela, juros, corr, saldo });
   }
   return rows;
 }
 function situacaoDivida(d, now = today()) {
   const all = tabelaDivida(d), pagas = all.filter(r => r.date <= now), rows = all.slice(pagas.length), soma = k => rows.reduce((s, r) => s + r[k], 0);
-  return { rows, saldo: pagas.length ? pagas[pagas.length - 1].saldo : rows.length ? d.saldo : 0, faltam: rows.length, parcela: rows.length ? rows[0].parcela : 0, prox: rows.length ? rows[0].date : '', fim: rows.length ? rows[rows.length - 1].date : '', juros: soma('juros'), total: soma('parcela') };
+  const ult = pagas[pagas.length - 1], cru = ult ? ult.saldo : rows.length ? d.saldo : 0, desde = ult ? addM(ult.date.slice(0, 7), 1) : '0000-00';
+  const saldo = d.idx ? Math.round(cru * fatorReajuste(d, desde, now.slice(0, 7))) : cru, juros = soma('juros'), total = soma('parcela');
+  return { rows, cru, desde, saldo, faltam: rows.length, parcela: rows.length ? rows[0].parcela : 0, prox: rows.length ? rows[0].date : '', fim: rows.length ? rows[rows.length - 1].date : '', juros, corr: d.idx ? total - saldo - juros : 0, total };
+}
+/* saldo e parcela corrigidos até hoje, prontos para recomeçar a conta: os reajustes seguintes continuam iguais */
+function estadoDivida(d, now = today(), s = situacaoDivida(d, now)) {
+  if (!d.idx) return { saldo: s.saldo, parcela: d.parcela };
+  const cur = now.slice(0, 7), ini = cobertoAte(d), c = ini > cur ? ini : cur;
+  let m = [addM(cur, 1), ini, d.reajMes || ''].sort().pop();
+  if (d.freq === 'ano') for (let k = 0; k < 12 && m.slice(5) !== (d.reajMes || d.start).slice(5); k++) m = addM(m, 1);
+  return { saldo: s.saldo, parcela: Math.round(d.parcela * fatorReajuste(d, '0000-00', cur)), base: addM(c, -1), reajMes: d.freq === 'ano' ? m : '' };
 }
 /* pagamento extra hoje, mantendo a parcela: termina antes */
 function anteciparDivida(d, extra, now = today()) {
   const s = situacaoDivida(d, now), saldo = Math.max(0, s.saldo - extra);
-  if (!saldo) return { saldo: 0, faltam: 0, economia: s.juros, meses: s.faltam, fim: '' };
-  const n = Math.min(s.faltam, numParcelas(saldo, d.taxa, d.parcela) || s.faltam), x = situacaoDivida({ ...d, saldo, n, start: s.prox.slice(0, 7) }, now);
-  return { saldo, faltam: n, economia: s.juros - x.juros, meses: s.faltam - n, fim: x.fim };
+  if (!saldo) return { saldo: 0, faltam: 0, economia: s.juros + s.corr, meses: s.faltam, fim: '' };
+  const e = estadoDivida(d, now, s), n = Math.min(s.faltam, numParcelas(saldo, d.taxa, e.parcela) || s.faltam);
+  const x = situacaoDivida({ ...d, ...e, saldo, n, start: s.prox.slice(0, 7) }, now);
+  return { ...e, saldo, faltam: n, economia: s.total - extra - x.total, meses: s.faltam - n, fim: x.fim };
+}
+/* índice acumulado em 12 meses até o mês dado; null se faltar algum */
+function acumulado12(serie, ate) {
+  let f = 1;
+  for (let k = 0; k < 12; k++) { const v = (serie || {})[addM(ate, -k)]; if (!Number.isFinite(v)) return null; f *= 1 + v / 100; }
+  return (f - 1) * 100;
+}
+/* troca a previsão pelo índice oficial assim que ele sai. series: { incc: { 'AAAA-MM': % } } */
+function atualizarIndices(db, series, now = today()) {
+  let mudou = 0; const lim = addM(now.slice(0, 7), 1);
+  db.debts.filter(d => d.start && d.idx && d.idx !== 'fixo' && INDICES[d.idx] && series[d.idx]).forEach(d => {
+    const s = series[d.idx], atraso = INDICES[d.idx].atraso, antes = JSON.stringify([d.ind, d.reaj]);
+    d.ind = { ...d.ind };
+    for (let m = cobertoAte(d), k = 0; m <= lim && k < 600; m = addM(m, 1), k++) {
+      if (!temReajuste(d, m) || Number.isFinite(d.ind[m])) continue;
+      const v = d.freq === 'ano' ? acumulado12(s, addM(m, -atraso)) : s[addM(m, -atraso)];
+      if (Number.isFinite(v)) d.ind[m] = +v.toFixed(6);
+    }
+    if (d.reajAuto) { const v = acumulado12(s, Object.keys(s).sort().pop() || ''); if (v !== null) d.reaj = +Math.max(0, v).toFixed(2); }
+    if (JSON.stringify([d.ind, d.reaj]) !== antes) { gravarDivida(db, d); mudou++; }
+  });
+  return mudou;
 }
 /* a dívida vira uma conta fixa com começo e fim: entra no saldo previsto, no calendário e no resumo */
 function gravarDivida(db, d) {
@@ -657,8 +711,7 @@ function gravarDivida(db, d) {
     if (ant && pagos.length) ant.end = addM(pagos.pop(), 1); else db.fixed = db.fixed.filter(f => f.id !== id);
     return;
   }
-  const ult = rows[rows.length - 1], values = [{ from: d.start, v: rows[0].parcela }];
-  if (rows.length > 1 && ult.parcela !== rows[0].parcela) values.push({ from: ult.date.slice(0, 7), v: ult.parcela });
+  const values = []; rows.forEach((r, i) => { if (!i || r.parcela !== rows[i - 1].parcela) values.push({ from: r.date.slice(0, 7), v: r.parcela }); });
   const f = { id, debt: d.id, name: d.name, day: d.day, mode: 'conta', accountId: d.accountId, cardId: '', auto: true, start: d.start, end: addM(d.start, rows.length), values };
   if (ant) db.fixed[db.fixed.indexOf(ant)] = f; else db.fixed.push(f);
 }
@@ -689,4 +742,4 @@ function simularCompra(db, { valor, n, taxa = 0, cardId = '' }, now = today()) {
   const status = !renda ? 'semrenda' : negAntes ? 'ja' : negDepois ? 'nega' : apertados ? 'aperta' : 'cabe';
   return { total, parcelas, meses, renda, ref, comprometido, novaRef, negAntes, negDepois, apertados, status, ev };
 }
-if (typeof module !== 'undefined') module.exports = { taxaMensal, parcelaPrice, taxaDe, numParcelas, tabelaDivida, situacaoDivida, anteciparDivida, gravarDivida, rendaMensal, simularCompra, diaCartao, gastoPorMes, gastoTipico, estimativa, poupanca, custoAnual, painelMes, melhorDia, fixarParcelas, mesesSaltados, ganhoParcelas, mesSalto, faturaDe, receitaFora, cbElegivel, cbValeDia, feriados, ehUtil, proxUtil, simular, aVista, estrategia, taxaDia, diasUteis, rendimento, compararCartoes, REND, findInstallments, joinInstallments, foraDesde, netRefunds, pushInvoice, pullInvoice, cardCharges, limitUsed, merge3, byCategory, merge, blank, invoiceDue, bestCards, split, invoices, applyDue, events, balance, monthSummary, fixedValue, payInvoice, addM, dayIn };
+if (typeof module !== 'undefined') module.exports = { INDICES, fatorReajuste, estadoDivida, acumulado12, atualizarIndices, taxaMensal, parcelaPrice, taxaDe, numParcelas, tabelaDivida, situacaoDivida, anteciparDivida, gravarDivida, rendaMensal, simularCompra, diaCartao, gastoPorMes, gastoTipico, estimativa, poupanca, custoAnual, painelMes, melhorDia, fixarParcelas, mesesSaltados, ganhoParcelas, mesSalto, faturaDe, receitaFora, cbElegivel, cbValeDia, feriados, ehUtil, proxUtil, simular, aVista, estrategia, taxaDia, diasUteis, rendimento, compararCartoes, REND, findInstallments, joinInstallments, foraDesde, netRefunds, pushInvoice, pullInvoice, cardCharges, limitUsed, merge3, byCategory, merge, blank, invoiceDue, bestCards, split, invoices, applyDue, events, balance, monthSummary, fixedValue, payInvoice, addM, dayIn };

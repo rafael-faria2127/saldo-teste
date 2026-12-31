@@ -7,7 +7,7 @@ function telaBoasVindas(el) {
   el.innerHTML = `<form><div class="logo">${svg('saldo')}</div><h1>Saldo</h1>
     <p>Saiba quanto vai sobrar no mês e se uma nova parcela cabe no seu bolso.</p>
     <ul class="pontos"><li>Sem senha do banco</li><li>Dados criptografados neste aparelho</li><li>Dívidas e parcelas até o último mês</li></ul>
-    <button type="button" class="pri" id="demo">Treinar com dados fictícios</button>
+    <button type="button" class="pri" id="demo">Ver com números de exemplo</button>
     <button type="button" class="sec" id="novo">Começar com meus dados</button>
     <button type="button" class="link" id="priv">Privacidade</button>
     <p class="note">Versão de teste. Pode ter falhas: não use como seu único controle.</p></form>`;
@@ -19,7 +19,7 @@ function privacidade() {
   const d = $('#dlg');
   d.innerHTML = `<h2 style="margin-top:0">Privacidade</h2>
     <p>O que você lança fica <b>só neste aparelho</b>, criptografado com a sua senha. Nesta versão de teste não há conta online nem envio dos seus lançamentos.</p>
-    <p>Com internet, o app busca CDI, Selic, IPCA e dólar no Banco Central. Essa busca não leva os seus lançamentos.</p>
+    <p>Com internet, o app busca CDI, Selic, IPCA, dólar e os índices de reajuste no Banco Central. Essa busca não leva os seus lançamentos.</p>
     <p>Nunca digite senha de banco, número de cartão ou CPF. O app não precisa deles.</p>
     <p>Limpar os dados do navegador apaga os lançamentos. Faça backup em Ajustes. Lá também dá para apagar tudo.</p>
     <button type="button" class="pri" id="ok">Entendi</button>`;
@@ -27,14 +27,57 @@ function privacidade() {
   d.showModal();
 }
 
-/* ---------- demonstração: vive só na memória, nunca é gravada ---------- */
-function iniciarDemo() {
-  demo = true; treino = {}; db = dadosDemo(); applyDue(db); locked = false; aberto = true; seen = Date.now(); tab = 'inicio';
-  month = today().slice(0, 7); sim = simVazio(); exp = newExp(); inc = newInc();
+/* ---------- exemplo: vive só na memória, nunca é gravado ----------
+   Com conta aberta, os dados reais e a chave saem de cena e ficam em "real". Sem a chave não há como gravar o exemplo por cima. */
+let real = null;
+function telaLimpa() {
+  month = today().slice(0, 7); snapDate = today(); q = ftype = fcat = fonde = calDay = ''; unmarked = {}; ini = {}; sim = simVazio(); exp = newExp(); inc = newInc(); shown = [];
+  $('#toast')?.remove(); anterior = '';
+}
+function abrirExemplo(tela = 'inicio') {
+  if (!demo && key) real = { db, key, salt, iter, rec, secret, aberto, tab, month, ini, exp, inc, sim };
+  const p = real ? real.db.prefs : {}; key = secret = rec = null;
+  demo = true; treino = {}; telaLimpa(); db = dadosDemo(); applyDue(db);
+  ['tema', 'dark', 'cor', 'grande', 'lock'].forEach(k => { if (k in p) db.prefs[k] = p[k]; });
+  locked = false; aberto = true; seen = Date.now(); tab = tela;
   const el = $('#lock'); el.hidden = true; el.innerHTML = '';
   render(); scrollTo(0, 0); buscarMercado();
 }
-const usarMeu = () => { criando = true; lockScreen(); };
+const iniciarDemo = () => abrirExemplo();
+/* volta para a mesma tela, com tudo como estava */
+function voltarReal() {
+  const r = real, d = $('#dlg'); if (!r) return;
+  if (d.open) d.close();
+  telaLimpa(); demo = false; real = null; ({ db, key, salt, iter, rec, secret, aberto, tab, month, ini, exp, inc, sim } = r);
+  boot(); scrollTo(0, 0); toast('Você voltou aos seus dados');
+}
+const usarMeu = () => { if (real) return voltarReal(); criando = true; lockScreen(); };
+const textoMeu = () => real ? 'Voltar aos meus dados' : 'Começar com meus dados';
+/* o que olhar em cada tela do exemplo */
+const EXEMPLO = {
+  inicio: 'Esta pessoa recebe R$ 4.800 por mês. Veja quanto ela tem hoje, quanto deve sobrar e o que vence nos próximos dias.',
+  extrato: 'Tudo o que entrou e saiu da conta e do cartão. Toque em um lançamento para ver como se corrige.',
+  lancar: 'Digite 32, escolha Pix e lance. Depois volte ao Início: o saldo diminui na hora.',
+  receitas: 'O salário entra sozinho todo mês. Aqui se anota o que vem a mais, como uma venda.',
+  cartoes: 'Dois cartões com dias diferentes. O app diz qual usar hoje para pagar mais tarde.',
+  comparar: 'Digite o valor de uma compra e veja em qual cartão ela sai melhor.',
+  mercado: 'Estes números são de verdade: vêm do Banco Central e se atualizam sozinhos.',
+  fatura: 'Veja quanto da fatura é parcela antiga e quanto é compra nova.',
+  parcelas: 'A geladeira, o celular e o tênis terminam em meses diferentes. Veja em qual mês o orçamento alivia.',
+  conferir: 'Escolha um cartão e veja quanto do limite está preso em parcelas.',
+  saldo: 'O saldo de cada conta. Na vida real, basta conferir com o banco uma vez por semana.',
+  fixas: 'Aluguel, internet e energia foram cadastrados uma vez e se repetem todo mês. As parcelas das dívidas também entram aqui.',
+  calendario: 'Cada dia mostra o que entra e o que vence. Toque em um dia marcado.',
+  planejar: 'Um limite para Alimentação, outro para Lazer e uma viagem como objetivo.',
+  painel: 'O resultado do mês: quanto entrou, quanto foi gasto e quanto sobrou.',
+  resumo: 'A conta completa da sobra do mês, linha por linha.',
+  dividas: 'Um empréstimo com juros e a entrada de um apartamento na planta com INCC, que sobe todo mês. Toque em Ver detalhes e teste um pagamento extra.',
+  simular: 'Digite R$ 3.000 em 10 vezes e toque em Ver o impacto. O app diz se cabe e o que muda em cada mês.',
+  fora: 'Ana comprou no cartão desta pessoa e paga por mês. Aqui se vê quanto ela ainda deve.',
+  fluxo: 'O saldo dia a dia. Dá para ver em que dia do mês o dinheiro fica mais curto.',
+  ano: 'O ano inteiro em uma tabela, mês a mês.'
+};
+const avisoExemplo = () => demo && EXEMPLO[tab] ? `<div class="exemplo"><b>Neste exemplo</b><p>${EXEMPLO[tab]}</p></div>` : '';
 const TREINO = [
   ['gasto', 'Lance um gasto de R$ 32', 'Toque em Lançar, digite 32, escolha Pix e confirme. O saldo do Início diminui.', () => go('lancar')],
   ['parcelas', 'Veja até quando vão as parcelas', 'A geladeira, o celular e o tênis terminam em meses diferentes.', () => go('parcelas')],
@@ -50,12 +93,12 @@ function conferirTreino() {
 function faixaDemo() {
   if (!demo) return '';
   const n = conferirTreino();
-  return `<div class="faixa"><span><b>Dados fictícios</b><br>Treino ${n} de ${TREINO.length}</span><span>${tab === 'inicio' ? btn('Reiniciar', iniciarDemo) : btn('Ver treino', () => go('inicio'))}${btn('Usar o meu', usarMeu, 'forte')}</span></div>`;
+  return `<div class="faixa" role="note"><span><b>É um exemplo</b><br>${real ? 'Seus dados não mudam' : 'Nada é gravado'}</span><span>${real ? '' : tab === 'inicio' ? btn('Reiniciar', iniciarDemo) : btn(`Treino ${n}/${TREINO.length}`, () => go('inicio'))}${btn(real ? 'Sair do exemplo' : 'Usar o meu', usarMeu, 'forte')}</span></div>`;
 }
 function boxTreino() {
   if (!demo) return '';
   const n = conferirTreino(), prox = TREINO.find(t => !treino[t[0]]);
-  if (!prox) return `<div class="box wide"><h2>Treino completo</h2><p>Você já sabe o principal. Agora use com os seus números: são três passos.</p>${btn('Começar com meus dados', usarMeu, 'pri')}</div>`;
+  if (!prox) return `<div class="box wide"><h2>Treino completo</h2><p>Você já sabe o principal. Agora use com os seus números${real ? '' : ': são três passos'}.</p>${btn(textoMeu(), usarMeu, 'pri')}</div>`;
   return `<div class="box wide">${head('Aprenda fazendo')}${bar(n, TREINO.length, `${n} de ${TREINO.length} feitos`, true)}${TREINO.map(t => treino[t[0]] ? `<div class="step ok">✓ ${t[1]}</div>` : t === prox ? `<div class="agora"><b>${t[1]}</b><p>${t[2]}</p>${btn('Fazer agora', t[3], 'pri')}</div>` : `<div class="step depois">${t[1]}</div>`).join('')}</div>`;
 }
 function dadosDemo() {
@@ -78,10 +121,16 @@ function dadosDemo() {
   }
   gasto(em(-4, 11), 264000, 'Geladeira', 'Moradia', 'Crédito', 12);
   gasto(em(-2, 16), 150000, 'Celular', 'Geral', 'Crédito', 10, { cardId: 'extra' });
+  o.people = [{ id: 'ana', name: 'Ana (irmã)' }];
+  gasto(em(-1, 6), 60000, 'Passagem da Ana', 'Por Fora', 'Crédito', 6, { personId: 'ana' });
+  if (em(-1, 17) <= today()) o.incomes.push({ id: 'demoinc', ts: Date.parse(em(-1, 17)), value: 35000, date: em(-1, 17), desc: 'Venda da bicicleta', accountId: 'conta' });
+  o.transfers.push({ id: 'demotr', ts: Date.parse(em(-1, 7)), value: 10000, date: em(-1, 7), from: 'conta', to: 'din' });
+  o.reserva = { meses: 6, guardado: 420000, saldo: false }; o.meta = 40000; o.dollar = { usd: 20000, rate: 5.6, invested: 108000 };
   gasto(em(-1, 8), 48000, 'Tênis', 'Roupas e cuidados', 'Crédito', 4);
   const d = { id: 'emprestimo', name: 'Empréstimo pessoal', tipo: 'Empréstimo', calc: 'parcela', orig: 600000, saldo: 600000, taxa: 2.9, n: 18, start: m(-3), day: 20, accountId: 'conta' };
   d.parcela = parcelaPrice(d.saldo, d.taxa, d.n);
-  o.debts = [d]; gravarDivida(o, d);
+  const ap = { id: 'planta', name: 'Entrada do apartamento', tipo: 'Imóvel na planta', calc: 'n', orig: 1080000, saldo: 1080000, taxa: 0, parcela: 30000, n: 36, start: m(-3), base: m(-4), day: 15, accountId: 'conta', idx: 'incc', freq: 'mes', reajMes: '', reaj: 6, reajAuto: false, ind: {} };
+  o.debts = [d, ap]; o.debts.forEach(x => gravarDivida(o, x));
   o.goals = [{ id: 'viagem', name: 'Viagem', target: 300000, saved: 90000, date: em(10, 1) }];
   o.limits = { Alimentação: 80000, Lazer: 25000 };
   // um só saldo salvo, lá atrás: o de hoje resulta dos lançamentos e fica coerente em qualquer dia

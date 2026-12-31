@@ -13,7 +13,7 @@ async function makeKey(pass, s, it = ITER) {
   return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: s, iterations: it, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 function save() {
-  if (!key) return queue;
+  if (!key || demo) return queue; // o exemplo nunca é gravado
   const k = key, s = salt, it = iter, r = rec, text = new TextEncoder().encode(JSON.stringify(db));
   queue = queue.then(async () => {
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -84,7 +84,7 @@ async function offerBio() {
   d.showModal();
 }
 function lockScreen() {
-  aberto = false; locked = true; window.onLock?.(); secret = null; key = null; rec = null; demo = false; ini = {}; sim = simVazio(); db = blank(); shown = []; q = ''; exp = newExp(); inc = newInc(); tab = 'inicio';
+  aberto = false; locked = true; window.onLock?.(); secret = null; key = null; rec = null; demo = false; real = null; ini = {}; sim = simVazio(); db = blank(); shown = []; q = ''; exp = newExp(); inc = newInc(); tab = 'inicio';
   const d = $('#dlg'); if (d.open) d.close(); d.innerHTML = '';
   $('#toast')?.remove(); anterior = '';
   $('#app').innerHTML = ''; $('#nav').innerHTML = '';
@@ -189,7 +189,7 @@ async function abrirSaldo() {
   d.showModal();
 }
 const botaoSaldo = (cls = 'add') => btn(svg('cadeado') + `<span>${aberto ? 'Fechar saldo' : bio() ? 'Ver saldo com a digital' : 'Ver saldo'}</span>`, abrirSaldo, 'versaldo ' + cls);
-document.addEventListener('visibilitychange', () => { if (document.hidden && aberto) fecharSaldo(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) return; if (real) real.aberto = false; if (aberto && !demo) fecharSaldo(); });
 const money = v => (v / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
 /* calculadora dos campos de valor: aceita 1.200 + 350,50 - 80 x 2 */
 const numero = t => Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : /^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : t);
@@ -572,34 +572,66 @@ function vPainel() {
 
 /* ---------- Comparar cartões ---------- */
 const cmp = { value: '', n: 1, date: '', pct: '', mes: '', pri: 'ganho' };
-/* ---------- Mercado: dados oficiais buscados ao abrir o app ---------- */
-const SERIES = { cdi: 4389, selic: 432, ipca12: 13522, ipcaMes: 433, usd: 1 };
+/* ---------- Mercado: dados oficiais, buscados sozinhos ao abrir o app, ao voltar para ele e a cada hora ---------- */
+const SERIES = { cdi: [4389, 'CDI'], selic: [432, 'Selic'], ipca12: [13522, 'IPCA em 12 meses'], usd: [1, 'dólar'] };
 let mercado = {}, buscando = false, buscou = 0;
 try { mercado = JSON.parse(localStorage.getItem(KEY + '_mercado')) || {}; } catch (x) { mercado = {}; }
+const isoBcb = d => String(d).split('/').reverse().join('-');
 async function buscarMercado(forcar) {
-  if (buscando || (!forcar && Date.now() - buscou < 36e5)) return;
+  if (buscando || navigator.onLine === false || (!forcar && Date.now() - buscou < 36e5)) return;
   buscando = true;
-  let ok = 0;
-  const pega = async url => { const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error(r.status); return r.json(); };
-  await Promise.all([...Object.entries(SERIES).map(async ([k, id]) => {
-    try {
-      const [x] = await pega(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.${id}/dados/ultimos/1?formato=json`), v = Number(x.valor);
-      if (v === v) { mercado[k] = { v, data: x.data.split('/').reverse().join('-') }; ok++; }
-    } catch (e) { /* sem internet: fica o último valor guardado */ }
-  }), (async () => { try { const t = await pega('titulos.json'); if (t.titulos) mercado.tesouro = t; } catch (e) { } })()]);
+  const falhas = []; let ok = 0;
+  const pega = async (url, vez = 0) => {
+    try { const r = await fetch(url(vez), { cache: 'no-store', signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error(r.status); return await r.json(); }
+    catch (e) { if (vez >= 3) throw e; await new Promise(f => setTimeout(f, 400 * (vez + 1))); return pega(url, vez + 1); }
+  };
+  // o Banco Central às vezes responde 304 sem conteúdo a um pedido repetido: cada tentativa pede uma quantidade diferente
+  const sorte = Math.floor(Math.random() * 7);
+  const antes = n => br(new Date(Date.parse(today()) - n * 864e5).toISOString().slice(0, 10));
+  // a meta da Selic já vem com dias futuros, então ela é pedida por período, até hoje
+  const bcb = (id, min) => pega(vez => { const n = (sorte + vez * 2) % 7; return `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${id}/dados${id === 432 ? `?formato=json&dataInicial=${antes(7 + n)}&dataFinal=${antes(0)}` : `/ultimos/${min + n}?formato=json`}`; });
+  // o que falhar fica com o último valor guardado e é tentado de novo em 5 minutos
+  const tenta = async (nome, f) => { try { await f(); ok++; } catch (e) { falhas.push(nome); } };
+  await Promise.all([
+    ...Object.entries(SERIES).map(([k, [id, nome]]) => tenta(nome, async () => {
+      // a ordem das datas muda de uma série para outra: vale sempre a mais recente
+      const x = (await bcb(id, 1)).map(r => ({ v: Number(r.valor), data: isoBcb(r.data) })).filter(r => Number.isFinite(r.v) && /^\d{4}-\d{2}-\d{2}$/.test(r.data));
+      const atual = x.sort((a, b) => a.data.localeCompare(b.data)).pop(); if (!atual) throw new Error('formato');
+      mercado[k] = atual;
+    })),
+    ...Object.entries(INDICES).filter(x => x[1].serie).map(([k, x]) => tenta(x.nome, async () => {
+      const s = {};
+      (await bcb(x.serie, 14)).forEach(r => { const v = Number(r.valor), m = isoBcb(r.data).slice(0, 7); if (Number.isFinite(v) && /^\d{4}-\d{2}$/.test(m)) s[m] = v; });
+      const ult = Object.keys(s).sort().pop(); if (!ult) throw new Error('formato');
+      mercado.indices = { ...mercado.indices, [k]: { ...(mercado.indices || {})[k], ...s } };
+      if (k === 'ipca') mercado.ipcaMes = { v: s[ult], data: ult + '-01' };
+    })),
+    tenta('Tesouro Direto', async () => { const t = await pega(() => 'titulos.json'); if (!t.titulos) throw new Error('formato'); mercado.tesouro = t; })
+  ]);
   buscando = false;
+  buscou = Date.now() - (falhas.length ? 33e5 : 0);
   if (!ok) return;
-  buscou = Date.now(); mercado.em = today();
+  mercado.quando = Date.now(); mercado.falhas = falhas;
+  const mudou = !locked && !demo && atualizarIndices(db, mercado.indices || {});
+  if (mudou) { applyDue(db); save(); }
   try { localStorage.setItem(KEY + '_mercado', JSON.stringify(mercado)); } catch (x) { }
-  if (!locked && ['mercado', 'comparar', 'planejar'].includes(tab) && !db.prefs.passo && !$('#dlg').open && document.activeElement?.tagName !== 'INPUT') render();
+  if (!locked && (mudou || ['mercado', 'comparar', 'planejar', 'dividas'].includes(tab)) && !db.prefs.passo && !$('#dlg').open && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName)) render();
+}
+setInterval(() => { if (!document.hidden) buscarMercado(); }, 3e5);
+function estadoMercado() {
+  const q = mercado.quando && new Date(mercado.quando);
+  if (navigator.onLine === false) return `Sem internet. ${q ? 'Estes são os últimos valores que o app guardou.' : 'Conecte uma vez para buscar os valores.'}`;
+  if (!q) return 'Buscando os valores oficiais…';
+  return `Atualizado sozinho em ${q.toLocaleDateString('pt-BR')} às ${q.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.${(mercado.falhas || []).length ? ` Sem resposta agora: ${mercado.falhas.join(', ')}. O app mostra o último valor e tenta de novo.` : ''}`;
 }
 const pc = v => v.toLocaleString('pt-BR', { maximumFractionDigits: 4 }) + '%';
 function vMercado() {
   const l = (k, nome, fmt) => mercado[k] ? row(`${nome}<br><span class="small">${k === 'selic' ? 'meta atual' : 'de ' + br(mercado[k].data)}</span>`, `<b>${fmt(mercado[k].v)}</b>`) : row(nome, 'sem dado');
   const t = mercado.tesouro;
   return '<h1>Mercado</h1>'
-    + box(l('cdi', 'CDI ao ano', pc) + l('selic', 'Selic ao ano', pc) + l('ipca12', 'IPCA em 12 meses', pc) + l('ipcaMes', 'IPCA do mês', pc) + l('usd', 'Dólar (PTAX venda)', v => 'R$ ' + v.toFixed(4).replace('.', ',')))
-    + btn('Atualizar agora', () => buscarMercado(true).then(render), 'add')
+    + `<p class="small" id="mercadoem" role="status">${estadoMercado()}</p>`
+    + box(l('cdi', 'CDI ao ano', pc) + l('selic', 'Selic ao ano', pc) + l('ipca12', 'IPCA em 12 meses', pc) + l('ipcaMes', 'IPCA do mês', pc) + ['incc', 'inccdi', 'igpm', 'inpc', 'tr'].map(k => { const r = anoIndice(k); return row(`${INDICES[k].nome} em 12 meses<br><span class="small">até ${mesCurto(r.ate)}</span>`, `<b>${pc(+r.v.toFixed(2))}</b>`); }).join('') + l('usd', 'Dólar (PTAX venda)', v => 'R$ ' + v.toFixed(4).replace('.', ',')))
+    + btn('Atualizar agora', () => { if (navigator.onLine === false) return toast('Sem internet agora'); toast('Buscando…'); buscarMercado(true).then(() => { if (!locked && tab === 'mercado') render(); }); }, 'add')
     + '<h2>Tesouro Direto</h2>' + (t ? box(`<div class="small">Taxa e preço de compra em ${br(t.data)}. Nem todo título da lista está à venda hoje.</div>` + t.titulos.map(x => row(`${esc(x.nome)} ${x.venc.slice(0, 4)}<br><span class="small">vence ${br(x.venc)} · R$ ${x.pu.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>`, `<b>${pc(x.taxa)}</b>`)).join('')) : box('<div class="small">Ainda sem os títulos. Toque em Atualizar agora.</div>'));
 }
 const taxas = () => {
@@ -1031,7 +1063,7 @@ function vFora() {
   owed.sort((a, b) => a.date.localeCompare(b.date));
   const limit = dayIn(month, 31);
   const aberto = o => o.v - got(o.key), soma = l => l.reduce((s, o) => s + Math.max(0, aberto(o)), 0);
-  let h = '<h1>Por Fora</h1>' + box(row('<b>Falta te pagarem, no total</b>', `<b class="big-lim">${brl(soma(owed))}</b>`) + `<div class="small">Conta o que vence de ${br(foraDesde(db))} em diante, incluindo os próximos meses.</div>` + btn('Mudar a data inicial', () => form('Contar Por Fora a partir de', [{ k: 'd', label: 'Data inicial', type: 'date', value: foraDesde(db) }], o => { if (!need(o.d, 'Escolha a data.')) return false; db.foraDesde = o.d; }), 'link')) + monthNav() + '<div class="small">A lista mostra o que está pendente até o fim do mês escolhido.</div>';
+  let h = '<h1>Por Fora</h1>' + box(row('<b>Falta te pagarem, no total</b>', `<b class="big-lim">${brl(soma(owed))}</b>`) + `<div class="small">${db.foraDesde ? `Conta o que vence de ${br(foraDesde(db))} em diante, incluindo os próximos meses.` : 'Conta tudo o que está pendente, incluindo os próximos meses.'}</div>` + btn('Mudar a data inicial', () => form('Contar Por Fora a partir de', [{ k: 'd', label: 'Data inicial', type: 'date', value: foraDesde(db) }], o => { if (!need(o.d, 'Escolha a data.')) return false; db.foraDesde = o.d; }), 'link')) + monthNav() + '<div class="small">A lista mostra o que está pendente até o fim do mês escolhido.</div>';
   const people = [...db.people, ...(owed.some(o => !o.personId && aberto(o) > 0) ? [{ id: '', name: 'A definir' }] : [])];
   h += people.map(p => {
     const open = o => o.v - got(o.key);
@@ -1282,6 +1314,9 @@ const GUIA = [
   ['Cobrar pelo WhatsApp', 'Em Por Fora, toque em Enviar cobrança na pessoa. O texto sai pronto e você escolhe para quem mandar.'],
   ['Sobra do mês', 'É o saldo no fim do mês menos o saldo no fim do mês anterior. No Resumo aparece a conta: entradas, recebido por fora, saídas e o ajuste do saldo salvo.'],
   ['Dívidas', 'Em Dívidas, informe quanto falta quitar e dois destes três: parcela, quantidade e juros. O app calcula o que faltar. Em Ver detalhes, teste um pagamento extra e veja quanto economiza.'],
+  ['Ver com números de exemplo', 'Em qualquer tela, toque em Ver exemplo, ao lado de Como usar. O app abre a mesma tela preenchida com números inventados, e uma faixa amarela avisa que é exemplo.\n\nPode mexer à vontade: nada é gravado e os seus dados ficam guardados. Para voltar, toque em Sair do exemplo.'],
+  ['De onde vêm a Selic, o IPCA e os outros', 'O app busca sozinho os valores no Banco Central quando você abre, quando volta para ele e a cada hora em que fica aberto: CDI, Selic, IPCA, dólar, INCC, IGP-M, INPC e TR. A lista do Tesouro Direto é renovada nos dias úteis.\n\nSem internet, ele usa o último valor guardado e mostra a data. A maioria dos índices só muda uma vez por mês, quando o valor oficial sai.'],
+  ['Reajuste: INCC, IPCA e outros', 'É um aumento que vem além dos juros: corrige quanto você deve e o valor da parcela.\n\nINCC mede o custo da construção e é comum em imóvel na planta, durante a obra. Depois das chaves, muitos contratos trocam para IGP-M ou IPCA. A TR é comum em financiamento de banco.\n\nPela lei, o reajuste mensal só vale em contrato de imóvel de 36 meses ou mais (Lei 10.931/2004, art. 46). Nos outros, só pode uma vez por ano (Lei 10.192/2001, art. 2º).\n\nNo app, abra a dívida, toque em Editar e escolha o índice que está no contrato. Se a obra atrasou ou o reajuste parece errado, procure o Procon ou um advogado com o contrato em mãos.'],
   ['Cabe no meu bolso?', 'Antes de comprar, digite o valor e as parcelas. O app mostra quanto sobra em cada mês com a compra e avisa se o saldo ficar negativo. Ele precisa da sua renda, cadastrada em Fixas.'],
   ['Esqueci a senha', 'Na tela de entrada, toque em Esqueci a senha e use o código de recuperação. Para criar ou trocar o código, vá em Ajustes, Segurança.'],
   ['Trocar de aparelho', 'Nesta versão os dados não passam sozinhos. Em Ajustes, exporte o backup com senha e importe no outro aparelho.']];
@@ -1301,11 +1336,11 @@ const GRUPOS = [['Dia a dia', ['lancar', 'receitas', 'saldo', 'extrato', 'cartoe
 const MAIS = ['resumo', 'painel', 'ano', 'fluxo', 'comparar', 'conferir', 'fora', 'mercado'];
 function vMenu() {
   const grade = ids => '<div class="menu">' + ids.map(id => btn(svg(id) + PAGES.find(p => p[0] === id)[1], () => go(id))).join('') + '</div>';
-  return '<h1>Menu</h1>' + GRUPOS.map(([g, ids]) => `<h2>${g}</h2>` + grade(ids)).join('') + '<details class="box mais"><summary><b>Mais ferramentas</b></summary>' + grade(MAIS) + '</details>' + btn(svg('cadeado') + (demo ? ' Sair do treino' : ' Bloquear o app'), () => lockScreen(), 'add lockbtn');
+  return '<h1>Menu</h1>' + (demo ? '' : btn(svg('olho') + '<span><b>Ver com números de exemplo</b><small>Conheça todas as telas já preenchidas. Seus dados não mudam.</small></span>', () => abrirExemplo('inicio'), 'verex')) + GRUPOS.map(([g, ids]) => `<h2>${g}</h2>` + grade(ids)).join('') + '<details class="box mais"><summary><b>Mais ferramentas</b></summary>' + grade(MAIS) + '</details>' + btn(svg('cadeado') + (real ? ' Bloquear o app' : demo ? ' Sair do exemplo' : ' Bloquear o app'), () => lockScreen(), 'add lockbtn');
 }
 function vAjustes() {
   let h = '<h1>Ajustes</h1><div class="grid">';
-  if (demo) h += box('<h2>Você está no treino</h2><p>Backup, senha e código de recuperação aparecem quando você começa com os seus dados.</p>' + btn('Começar com meus dados', usarMeu, 'pri'));
+  if (demo) h += box('<h2>Você está vendo um exemplo</h2><p>Backup, senha e código de recuperação ficam só nos seus dados.</p>' + btn(textoMeu(), usarMeu, 'pri'));
   else h += box('<h2>Backup</h2><div class="small">Importar substitui o que está neste aparelho. O backup com senha só abre com a senha de quando foi criado. Se esquecer a senha, o código de recuperação que valia naquele dia também abre o arquivo.</div>' + btn('Exportar backup com senha', exportProtegido, 'pri') + btn('Exportar sem senha', exportAberto, 'add') + '<label for="imp">Importar backup ou dados iniciais</label><input type="file" id="imp">');
   if (!demo) h += box('<h2>Segurança</h2><div class="small">O app pede a senha quando você fecha e abre (ou atualiza a página) e depois do tempo sem uso escolhido abaixo. Trocar de aba ou de app não bloqueia antes disso.</div>' + (bio() ? btn('Desativar digital', async () => { if (await confirmaDigital()) { localStorage.removeItem(BIO); aberto = false; render(); } }, 'add') : window.PublicKeyCredential ? btn('Ativar digital', enableBio, 'add') : '') + [5, 10].map(m => btn(((db.prefs.lock || 5) === m ? '✓ ' : '') + `Bloquear após ${m} minutos sem uso`, () => { db.prefs.lock = m; commit(); }, 'add')).join('') + btn('Trocar senha', changePassword, 'add') + btn(rec ? '✓ Código de recuperação ativo · trocar' : 'Criar código de recuperação', pedirCodigo, 'add') + btn('Bloquear agora', lockScreen, 'add'));
   if (window.cloudBox) h += cloudBox();
@@ -1332,7 +1367,7 @@ function exportAberto() {
 }
 async function exportProtegido() { await save(); exportFile(); }
 function importar(o) {
-  if (demo) return alert('Saia do treino para importar um backup.');
+  if (demo) return alert('Saia do exemplo para importar um backup.');
   if (!valid(o)) return alert('Este arquivo não é um backup válido.');
   if (o.merge) {
     if (!confirm('Juntar este arquivo ao que já está no app? Nada será apagado.')) return;
@@ -1471,7 +1506,7 @@ function avisaAntigo(date) {
   const s = lastSnap(db, today());
   if (s && date < s.date) alert(`Lançado. Atenção: você salvou o saldo em ${br(s.date)}, depois desse dia. Por isso o saldo de hoje não muda. Se esse valor ainda não estava no saldo salvo, mude o dia do lançamento.`);
 }
-function boot() { if (locked) return; if (atalho && PAGES.some(p => p[0] === atalho)) { tab = atalho; atalho = null; } if (applyDue(db)) save(); render(); window.onOpen?.(); buscarMercado(); }
+function boot() { if (locked) return; if (atalho && PAGES.some(p => p[0] === atalho)) { tab = atalho; atalho = null; } const idx = !demo && atualizarIndices(db, mercado.indices || {}); if (applyDue(db) || idx) save(); render(); window.onOpen?.(); buscarMercado(); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) buscarMercado(); });
 window.addEventListener('online', () => buscarMercado(true));
 const idle = ms => !locked && Date.now() - seen > ms;
@@ -1491,3 +1526,4 @@ setInterval(() => { if (idle(limite())) lockScreen(); }, 15000);
 lockScreen();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+buscarMercado();
