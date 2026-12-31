@@ -201,14 +201,14 @@ function pedirCodigo() {
 function telaRecuperar(el, entrar) {
   el.innerHTML = `<form><div class="logo">${svg('cadeado')}</div><h1>Recuperar acesso</h1><p>Digite o código que você guardou e crie uma senha nova.</p>
     <label for="rc">Código de recuperação</label><input id="rc" autocomplete="off" autocapitalize="characters" required>
-    <label for="r1">Nova senha (8 ou mais)</label><input id="r1" type="password" autocomplete="new-password" required><label for="r2">Repita a nova senha</label><input id="r2" type="password" autocomplete="new-password" required>
+    <label for="r1">Nova senha (6 dígitos ou mais)</label><input id="r1" type="password" autocomplete="new-password" required><label for="r2">Repita a nova senha</label><input id="r2" type="password" autocomplete="new-password" required>
     <p id="err" role="alert"></p><button class="pri">Recuperar</button><button type="button" class="link" id="volta">Voltar</button></form>`;
   const err = t => el.querySelector('#err').textContent = t;
   el.querySelector('#volta').onclick = () => lockScreen();
   el.querySelector('form').onsubmit = async e => {
     e.preventDefault();
     const codigo = el.querySelector('#rc').value, n = el.querySelector('#r1').value, b = el.querySelector('.pri');
-    if (n.length < 8) return err('Use 8 caracteres ou mais.');
+    if (n.length < 6) return err('Use 6 dígitos ou mais.');
     if (n !== el.querySelector('#r2').value) return err('As duas senhas estão diferentes.');
     b.disabled = true; err('');
     let dados; try { dados = await abrirRec(stored(), codigo); } catch (x) { b.disabled = false; return err('Código incorreto. Confira cada grupo.'); }

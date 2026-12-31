@@ -95,7 +95,7 @@ function lockScreen() {
   const entrar = () => { tries = 0; locked = false; seen = Date.now(); el.hidden = true; el.innerHTML = ''; boot(); };
   const field = (id, t) => `<label for="${id}">${t}</label><input id="${id}" type="password" autocomplete="${novo ? 'new' : 'current'}-password" required>`;
   el.innerHTML = `<form><div class="logo">${svg('cadeado')}</div><h1>Saldo</h1>
-    <p>${novo ? 'Crie uma senha com 8 caracteres ou mais. Ela protege seus dados neste aparelho.' : 'Digite sua senha para entrar.'}</p>
+    <p>${novo ? 'Crie uma senha com 6 dígitos ou mais. Pode ser só números. Ela protege seus dados neste aparelho.' : 'Digite sua senha para entrar.'}</p>
     ${!novo && bio() ? `<button type="button" class="pri" id="dig">Entrar com digital</button>` : ''}
     ${field('p1', 'Senha')}${novo ? field('p2', 'Repita a senha') : ''}<button type="button" class="link" id="olho">Mostrar senha</button>
     <p id="err" role="alert"></p><button class="pri">${novo ? 'Criar senha e entrar' : 'Entrar'}</button>
@@ -106,7 +106,7 @@ function lockScreen() {
   el.querySelector('form').onsubmit = async e => {
     e.preventDefault();
     const pass = el.querySelector('#p1').value, b = e.submitter || el.querySelector('button.pri:not(#dig)');
-    if (novo && pass.length < 8) return err('Use 8 caracteres ou mais.');
+    if (novo && pass.length < 6) return err('Use 6 dígitos ou mais.');
     if (novo && pass !== el.querySelector('#p2').value) return err('As duas senhas estão diferentes.');
     if (Date.now() < waitUntil) return err(`Muitas tentativas. Espere ${Math.ceil((waitUntil - Date.now()) / 1000)} segundos.`);
     b.disabled = true; err('');
@@ -136,12 +136,12 @@ function lockScreen() {
 }
 function changePassword() {
   const d = $('#dlg');
-  d.innerHTML = `<form><h2 style="margin-top:0">Trocar senha</h2>${[['c0', 'Senha atual'], ['c1', 'Nova senha (8 ou mais)'], ['c2', 'Repita a nova']].map(([i, t]) => `<label for="${i}">${t}</label><input id="${i}" type="password" autocomplete="off" required>`).join('')}<button class="pri">Salvar</button><div class="acts"><button type="button" id="no">Cancelar</button></div></form>`;
+  d.innerHTML = `<form><h2 style="margin-top:0">Trocar senha</h2>${[['c0', 'Senha atual'], ['c1', 'Nova senha (6 dígitos ou mais)'], ['c2', 'Repita a nova']].map(([i, t]) => `<label for="${i}">${t}</label><input id="${i}" type="password" autocomplete="off" required>`).join('')}<button class="pri">Salvar</button><div class="acts"><button type="button" id="no">Cancelar</button></div></form>`;
   d.querySelector('#no').onclick = () => d.close();
   d.querySelector('form').onsubmit = async e => {
     e.preventDefault();
     const [a, n, r] = ['c0', 'c1', 'c2'].map(i => d.querySelector('#' + i).value);
-    if (!need(n.length >= 8 && n === r, 'A nova senha precisa ter 8 ou mais e ser igual nos dois campos.')) return;
+    if (!need(n.length >= 6 && n === r, 'A nova senha precisa ter 6 dígitos ou mais e ser igual nos dois campos.')) return;
     let o0; try { await queue; const o = stored(); o0 = o.salt; const k = await makeKey(a, unb64(o.salt), o.it || 310000); await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.iv) }, k, unb64(o.data)); }
     catch (x) { return alert('Senha atual incorreta.'); }
     if (bio() && !await confirmaDigital()) return;
