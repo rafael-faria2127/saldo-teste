@@ -105,7 +105,8 @@ nav button{background:none}nav button.on{background:var(--lime);color:var(--deep
 nav button.fab{border:2px solid var(--lime);color:var(--lime);font-weight:800}nav button.fab.on{color:var(--deep)}
 @media(min-width:900px){
 main{max-width:1180px;margin:0 0 0 220px;padding:28px 32px 48px}
-main>:not(.grid):not(.top){max-width:760px}
+main>:not(.grid):not(.top){max-width:760px}main>.top+.ajuda{max-width:none}
+.hero .quick button{font-size:15px;min-height:84px}
 nav{top:0;right:auto;width:220px;display:flex;flex-direction:column;gap:2px;padding:16px 10px;overflow:auto}
 nav strong{display:block;font-size:17px;color:var(--lime);padding:0 10px 12px}
 nav button,nav button.desk{display:flex;flex-direction:row;justify-content:flex-start;gap:12px;min-height:40px;padding:0 12px;font-size:13px;flex:none}
@@ -122,8 +123,8 @@ nav button.mob{display:none}
 button.round svg,.lockbtn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
 .soft{opacity:.85;font-size:13px}
 .quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px}
-.hero .quick button{display:flex;flex-direction:column;align-items:center;gap:6px;background:rgba(255,255,255,.08);border:0;color:#fff;font-size:11.5px;padding:10px 2px}
-.quick svg{width:22px;height:22px;fill:none;stroke:var(--lime);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.hero .quick button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:76px;background:var(--lime);border:0;color:var(--deep);font-size:13px;font-weight:800;padding:10px 2px}
+.quick svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
 .kpis .box{margin:0;padding:12px 14px}.kpis b{display:block;font-size:17px;font-weight:800;white-space:nowrap}
 .head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.head h2{margin:0}.head button.link{margin:0}
