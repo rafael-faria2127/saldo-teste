@@ -65,7 +65,7 @@ const EXEMPLO = {
   mercado: 'Estes números são de verdade: vêm do Banco Central e se atualizam sozinhos.',
   fatura: 'Veja quanto da fatura é parcela antiga e quanto é compra nova.',
   parcelas: 'A geladeira, o celular e o tênis terminam em meses diferentes. Veja em qual mês o orçamento alivia.',
-  conferir: 'Escolha um cartão e veja quanto do limite está preso em parcelas.',
+  conferir: 'Digite 3.000 no Cartão Exemplo. O app mostra quanto falta lançar para bater com o banco.',
   saldo: 'O saldo de cada conta. Na vida real, basta conferir com o banco uma vez por semana.',
   fixas: 'Aluguel, internet e energia foram cadastrados uma vez e se repetem todo mês. As parcelas das dívidas também entram aqui.',
   calendario: 'Cada dia mostra o que entra e o que vence. Toque em um dia marcado.',
@@ -148,15 +148,17 @@ const valIni = (k, padrao = '') => String(ini[k] ?? padrao).trim();
 const campoIni = (k, label, attrs = '', padrao = '') => `<label for="ini_${k}">${label}</label><input id="ini_${k}" data-ini="${k}" value="${esc(ini[k] ?? padrao)}" ${attrs}>`;
 const selIni = (k, label, l, atual) => `<label for="ini_${k}">${label}</label><select id="ini_${k}" data-ini="${k}">${l.map(([v, n]) => `<option value="${esc(v)}" ${v === atual ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
 /* fechamento ou melhor dia: a pessoa informa o que sabe e vê na hora o que o app entendeu */
-const TIPOS_DIA = [['fecha', 'Dia em que a fatura fecha'], ['melhor', 'Melhor dia de compra']];
+const TIPOS_DIA = [['fecha', 'Dia em que a fatura fecha'], ['melhor', 'Melhor dia de compra'], ['naosei', 'Não sei: o app estima']];
+const fechaEstimado = due => due > 7 ? due - 7 : due + 23; // a maioria dos bancos fecha perto de 7 dias antes
 function resumoDia(tipo, dia, due, card) {
+  if (tipo === 'naosei') return day(due) ? `Estimei que a fatura fecha no dia <b>${fechaEstimado(due)}</b>, 7 dias antes. Veja na fatura ou no app do banco e corrija em Cartões. ` + resumoDia('fecha', fechaEstimado(due), due, card) : 'Informe o dia em que a fatura vence.';
   if (!day(dia) || !day(due) || (tipo === 'fecha' && dia === due) || (tipo === 'antes' && dia > 25)) return 'Informe os dois dias e o app calcula o resto.';
   const c = { ...card, due, ...diaCartao(tipo, dia) };
   const outro = tipo === 'fecha' ? `Melhor dia de compra: <b>${c.best}</b>.` : tipo === 'melhor' ? `A fatura fecha na véspera do dia <b>${dia}</b>.` : `Próximo melhor dia: <b>${br(bestDate(c))}</b>.`;
   return `${outro} Compra feita hoje entra na fatura que vence em <b>${br(invoiceDue(c, today()))}</b>.`;
 }
 const resumoIni = () => resumoDia(valIni('tipodia', 'fecha'), Number(valIni('fecha')), Number(valIni('vence')));
-function previaIni() { const e = $('#ini_previa'); if (e) e.innerHTML = resumoIni(); }
+function previaIni() { const e = $('#ini_previa'), j = $('#ini_jabox'); if (e) e.innerHTML = resumoIni(); if (j) j.hidden = ['Crédito', 'Dinheiro', ''].includes($('#ini_forma').value); const f = $('#ini_fecha'); if (f) f.hidden = $('label[for=ini_fecha]').hidden = $('#ini_tipodia').value === 'naosei'; }
 function previaCartao(c) {
   const d = $('#dlg'), v = k => d.querySelector('#f_' + k), e = document.createElement('div');
   e.className = 'small'; e.id = 'previa'; e.setAttribute('aria-live', 'polite'); e.style.marginTop = '8px'; v('dia').after(e);
@@ -166,16 +168,18 @@ function previaCartao(c) {
 function passoIni(n) { if (n > 3) delete db.prefs.passo; else db.prefs.passo = n; save(); render(); scrollTo(0, 0); }
 function vComecar() {
   const p = db.prefs.passo, dinheiro = 'inputmode="decimal" placeholder="0,00" autocomplete="off"', dia = 'inputmode="numeric" maxlength="2"';
-  let h = `<h1>${['', 'Quanto você tem hoje?', 'Você usa cartão de crédito?', 'Qual foi seu último gasto?'][p]}</h1><div class="etapas" role="img" aria-label="Passo ${p} de 3">${[1, 2, 3].map(i => `<i class="${i <= p ? 'on' : ''}"></i>`).join('')}</div><div class="small">Passo ${p} de 3</div>`;
+  let h = `<h1>${['', 'Quanto você tem hoje?', 'Você usa cartão de crédito?', 'Quer lançar um gasto de hoje?'][p]}</h1><div class="etapas" role="img" aria-label="Passo ${p} de 3">${[1, 2, 3].map(i => `<i class="${i <= p ? 'on' : ''}"></i>`).join('')}</div><div class="small">Passo ${p} de 3</div>`;
   if (p === 1) {
     h += box(campoIni('conta', 'Conta que você mais usa', 'placeholder="Ex.: Conta do banco"') + campoIni('saldo', 'Saldo dela hoje (R$)', dinheiro)
       + campoIni('salario', 'Quanto você recebe por mês (R$, opcional)', dinheiro) + campoIni('dia', 'Em que dia recebe', dia, '5')
-      + '<div class="small" style="margin-top:12px">Com a renda, o app diz quanto vai sobrar e se uma parcela cabe.</div>');
+      + '<div class="small" style="margin-top:12px">Com a renda, o app diz quanto vai sobrar e se uma parcela cabe. Recebe por dia ou por serviço? Deixe em branco e lance cada pagamento em Receita, ou ponha uma média.</div>');
     h += btn('Continuar', () => {
       const v = cents(valIni('saldo')), s = cents(valIni('salario')), d = Number(valIni('dia', '5'));
-      if (!need(valIni('saldo') !== '', 'Digite o saldo. Se não tem nada na conta, digite 0.') || !need(!s || day(d), 'O dia vai de 1 a 31.')) return;
+      if (!need(valIni('saldo') !== '', 'Digite o saldo. Se não tem nada na conta, digite 0.') || !needValor(valIni('saldo')) || !needValor(valIni('salario')) || !need(!s || day(d), 'O dia vai de 1 a 31.')) return;
       if (!by(db.accounts, 'principal')) db.accounts.unshift({ id: 'principal', name: '' });
       by(db.accounts, 'principal').name = valIni('conta') || 'Conta principal';
+      // quem já chamou a conta de Dinheiro ou Carteira não precisa de outra igual
+      db.accounts = db.accounts.filter(a => a.id !== 'din'); if (!/dinheiro|carteira/i.test(valIni('conta'))) db.accounts.push({ id: 'din', name: 'Dinheiro' });
       db.snaps[today()] = { values: { principal: v }, ts: Date.now() };
       db.fixed = db.fixed.filter(f => f.id !== 'salario');
       if (s > 0) {
@@ -191,23 +195,23 @@ function vComecar() {
       + selIni('tipodia', 'Qual dia você sabe?', TIPOS_DIA, valIni('tipodia', 'fecha')) + campoIni('fecha', 'Digite esse dia', dia + ' placeholder="Ex.: 3"')
       + `<div class="small" id="ini_previa" aria-live="polite" style="margin-top:8px">${resumoIni()}</div>` + campoIni('limite', 'Limite (R$, opcional)', dinheiro));
     h += btn('Continuar', () => {
-      const due = Number(valIni('vence')), f = Number(valIni('fecha')), tipo = valIni('tipodia', 'fecha');
-      if (!need(valIni('cartao'), 'Dê um nome ao cartão.') || !need(day(due) && day(f), 'Confira os dias: de 1 a 31.') || !need(tipo !== 'fecha' || f !== due, 'O fechamento e o vencimento não podem ser no mesmo dia.')) return;
+      const due = Number(valIni('vence')), naosei = valIni('tipodia') === 'naosei', f = naosei ? fechaEstimado(due) : Number(valIni('fecha')), tipo = naosei ? 'fecha' : valIni('tipodia', 'fecha');
+      if (!need(valIni('cartao'), 'Dê um nome ao cartão.') || !needValor(valIni('limite')) || !need(valIni('vence') !== '', 'Falta o dia em que a fatura vence.') || !need(naosei || valIni('fecha') !== '', 'Falta o dia em que a fatura fecha. Não sabe? Em "Qual dia você sabe?", escolha Não sei.') || !need(day(due) && day(f), 'Confira os dias: de 1 a 31.') || !need(tipo !== 'fecha' || f !== due, 'O fechamento e o vencimento não podem ser no mesmo dia.')) return;
       const c = { id: 'cartao1', name: valIni('cartao'), ic: '', color: 'Verde', due, ...diaCartao(tipo, f), limit: Math.max(0, cents(valIni('limite'))), accountId: 'principal', auto: true, openClose: '', openDue: '', cb: 0, fee: 0, feeFree: 0 };
       db.cards = [...db.cards.filter(x => x.id !== c.id), c];
       passoIni(3);
     }, 'pri');
     h += btn('Não uso cartão', () => { db.cards = db.cards.filter(x => x.id !== 'cartao1'); passoIni(3); }, 'add') + btn('Voltar', () => passoIni(1), 'link');
   } else {
-    const formas = [...(db.cards.length ? [['Crédito', 'Cartão de crédito']] : []), ['Pix', 'Pix'], ['Débito', 'Débito'], ['Dinheiro', 'Dinheiro']];
-    const cats = db.cats.filter(c => c !== 'Por Fora'), cat0 = cats.includes('Alimentação') ? 'Alimentação' : cats[0];
+    const formas = [['', 'Escolha'], ...(db.cards.length ? [['Crédito', 'Cartão de crédito']] : []), ['Pix', 'Pix'], ['Débito', 'Débito'], ['Dinheiro', 'Dinheiro']];
+    const cats = db.cats.filter(c => c !== 'Por Fora'), cat0 = cats[0];
     const forma = () => formas.some(f => f[0] === ini.forma) ? ini.forma : formas[0][0];
     h += box(campoIni('gasto', 'Valor (R$)', dinheiro) + campoIni('desc', 'O que foi', 'placeholder="Ex.: Mercado"') + selIni('cat', 'Categoria', cats.map(c => [c, c]), valIni('cat', cat0)) + selIni('forma', 'Como pagou', formas, forma())
-      + '<div class="small" style="margin-top:12px">Entra com a data de hoje. Se já estava descontado no saldo que você digitou, toque em Pular.</div>');
+      + `<div id="ini_jabox" ${['Crédito', 'Dinheiro', ''].includes(forma()) ? 'hidden' : ''}>${selIni('ja', 'Esse valor já saiu do saldo que você digitou?', [['nao', 'Não, desconte agora'], ['sim', 'Sim, só anote o gasto']], valIni('ja', 'nao'))}</div>`);
     h += btn('Lançar e ver meu mês', () => {
-      const v = cents(valIni('gasto')), f = forma(), credito = f === 'Crédito';
-      if (!need(v > 0, 'Digite o valor do gasto, ou toque em Pular.')) return;
-      db.expenses.push({ id: uid(), ts: Date.now(), value: v, date: today(), desc: valIni('desc'), cat: valIni('cat', cat0), method: f, cardId: credito ? 'cartao1' : '', accountId: credito ? '' : f === 'Dinheiro' ? 'din' : 'principal', n: 1, personId: '' });
+      const v = cents(valIni('gasto')), f = forma(), credito = f === 'Crédito', din = f === 'Dinheiro' && by(db.accounts, 'din'); // dinheiro vivo: o saldo informado foi o do banco, então só anota
+      if (!needValor(valIni('gasto')) || !need(v > 0, 'Digite o valor do gasto, ou toque em Pular.') || !need(f, 'Escolha como você pagou.')) return;
+      db.expenses.push({ id: uid(), ts: din || (!credito && valIni('ja') === 'sim') ? ((db.snaps[today()] || {}).ts || Date.now()) - 1 : Date.now(), value: v, date: today(), desc: valIni('desc'), cat: valIni('cat', cat0), method: f, cardId: credito ? 'cartao1' : '', accountId: credito ? '' : din ? 'din' : 'principal', n: 1, personId: '' });
       fimIni();
     }, 'pri');
     h += btn('Pular', () => fimIni(), 'add') + btn('Voltar', () => passoIni(2), 'link');
@@ -236,13 +240,13 @@ async function abrirRec(o, codigo) {
   const k = await crypto.subtle.importKey('raw', crua, 'AES-GCM', false, ['decrypt']);
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.iv) }, k, unb64(o.data))));
 }
-function mostrarCodigo() {
+function mostrarCodigo(troca) {
   const d = $('#dlg'), codigo = novoCodigo(), pass = secret;
   d.innerHTML = `<form><h2 style="margin-top:0">Guarde seu código de recuperação</h2>
-    <p class="small">Se esquecer a senha, só este código abre os seus dados. Ninguém mais consegue recuperar. Guarde fora deste aparelho.</p>
+    ${troca ? '<p class="veredito aviso" style="margin:0 0 12px">O código anterior não vale mais. Guarde este novo.</p>' : ''}<p class="small">Se esquecer a senha, só este código abre os seus dados. Ninguém mais consegue recuperar. Guarde fora deste aparelho.</p>
     <div class="codigo" id="cod">${codigo}</div>
     <div class="acts"><button type="button" id="cp">Copiar</button><button type="button" id="bx">Baixar</button></div>
-    <label for="cf">Para confirmar, digite os 4 últimos caracteres</label><input id="cf" autocomplete="off" autocapitalize="characters" maxlength="4" required>
+    <label for="cf">Para o código valer, digite os 4 últimos caracteres</label><input id="cf" autocomplete="off" autocapitalize="characters" maxlength="4" required>
     <p id="cerr" class="neg small" role="alert"></p>
     <button class="pri">Já guardei</button><div class="acts"><button type="button" id="no">Fazer depois</button></div></form>`;
   d.querySelector('#cp').onclick = () => navigator.clipboard.writeText(codigo).then(() => { d.querySelector('#cp').textContent = 'Copiado'; }).catch(() => alert('Não consegui copiar. Anote o código.'));
@@ -253,7 +257,7 @@ function mostrarCodigo() {
     if (limpaCodigo(d.querySelector('#cf').value) !== codigo.slice(-4)) { d.querySelector('#cerr').textContent = 'Não confere. Veja o último grupo do código.'; return; }
     const r = await fazerRec(codigo, pass);
     if (locked || secret !== pass) return;
-    rec = r; await save(); d.close(); render(); toast('Código de recuperação ativado');
+    const era = rec; rec = r; if (!await save()) { if (!locked) rec = era; return; } d.close(); render(); toast('Código de recuperação ativado');
   };
   d.showModal();
 }
@@ -278,10 +282,11 @@ function telaRecuperar(el, entrar) {
     if (n.length < 6) return err('Use 6 dígitos ou mais.');
     if (n !== el.querySelector('#r2').value) return err('As duas senhas estão diferentes.');
     b.disabled = true; err('');
-    let dados; try { dados = await abrirRec(stored(), codigo); } catch (x) { b.disabled = false; return err('Código incorreto. Confira cada grupo.'); }
+    let dados; try { visto = localStorage.getItem(KEY); dados = await abrirRec(stored(), codigo); } catch (x) { b.disabled = false; return err('Código incorreto. Confira cada grupo.'); }
     db = Object.assign(blank(), dados); await setPassword(n);
     rec = await fazerRec(codigo, n); // o código usado vale até a pessoa confirmar o novo
-    await save(); localStorage.removeItem(BIO); entrar(); mostrarCodigo();
+    if (!await save()) return lockScreen();
+    localStorage.removeItem(BIO); entrar(); mostrarCodigo(true);
   };
 }
 function apagarTudo() {

@@ -70,7 +70,7 @@ function dueNormal(card, d) {
   let ym = d.slice(0, 7), close = dayIn(ym, card.best);
   if (close <= d) { ym = addM(ym, 1); close = dayIn(ym, card.best); }
   let due = dayIn(ym, card.due);
-  if (due <= close) due = dayIn(addM(ym, 1), card.due);
+  if (card.due <= card.best) due = dayIn(addM(ym, 1), card.due);
   return due;
 }
 /* O que a pessoa informou ("fecha", "melhor" ou "antes") vira os campos do cartão */
@@ -92,7 +92,7 @@ function fixedMonths(f, until) {
   for (let ym = f.start; ym <= until && (!f.end || ym < f.end); ym = addM(ym, 1)) out.push(ym);
   return out;
 }
-const horizon = () => addM(today().slice(0, 7), 36);
+const horizon = () => addM(today().slice(0, 7), 49); // cobre 48 parcelas
 
 /* Todas as cobranças de cartão: compras, parcelas e contas fixas no cartão */
 function cardCharges(db) {
@@ -320,7 +320,11 @@ function estrategia(db, porMes, data, o = REND, prioridade = 'ganho') {
   return { um, dois: dois[0] || null, todos, ini, trechos };
 }
 /* Faturas: o que já foi pago fica congelado; o resto segue as datas atuais do cartão */
-function invoices(db) {
+/* durante um desenho de tela, faturas e movimentos são calculados uma vez só (render liga e desliga) */
+let desenho = null;
+function invoices(db) { return desenho && desenho.db === db ? desenho.inv ??= calcInvoices(db) : calcInvoices(db); }
+function events(db, now = today()) { return desenho && desenho.db === db && now === desenho.now ? desenho.ev ??= calcEvents(db, now) : calcEvents(db, now); }
+function calcInvoices(db) {
   const map = new Map(), done = paidKeys(db);
   const get = (cardId, due) => {
     const k = cardId + '|' + due;
@@ -375,7 +379,7 @@ function applyDue(db, now = today()) {
   return n;
 }
 /* Movimentos de dinheiro (pagos e previstos) */
-function events(db, now = today()) {
+function calcEvents(db, now) {
   const out = [];
   const add = (date, v, desc, accountId, type, ts, extra) => out.push({ date, v, desc, accountId, type, ts: ts || 0, ...extra });
   db.incomes.forEach(i => add(i.date, i.value, i.desc || 'Receita', i.accountId, 'entrada', i.ts));
@@ -404,13 +408,18 @@ function lastSnap(db, date) {
 const after = (e, s) => !s || e.date > s.date || (e.date === s.date && e.ts > s.ts);
 /* Saldo (total ou de uma conta) no fim do dia "date" */
 function balance(db, date, accountId, ev = events(db), now = today()) {
-  const s = lastSnap(db, date);
+  const s = lastSnap(db, date), prim = !s && Object.keys(db.snaps).sort()[0];
+  if (prim) { // antes do primeiro saldo salvo: volta a partir dele, tirando o que veio no meio
+    const p = { date: prim, ...db.snaps[prim] };
+    return ev.reduce((b, e) => (accountId && e.accountId !== accountId) || e.pending || e.date <= date || after(e, p) ? b : b - e.v,
+      accountId ? p.values[accountId] || 0 : Object.values(p.values).reduce((a, v) => a + v, 0));
+  }
   let b = s ? (accountId ? s.values[accountId] || 0 : Object.values(s.values).reduce((a, v) => a + v, 0)) : 0;
   ev.forEach(e => {
     if (accountId && e.accountId !== accountId) return;
     const d = e.pending ? now : e.date;
     if (e.pending && date <= now) return;
-    if (d <= date && after(e, s)) b += e.v;
+    if (d <= date && (e.pending || after(e, s))) b += e.v;
   });
   return b;
 }
@@ -506,15 +515,16 @@ function painelMes(db, ym) {
   return { entrou, gasto, sobra: s.sobra, ajuste: s.sobra - (entrou - gasto), entrouTotal, gastoTotal: s.saiu, foraMes, recebido, guardado, cats, saldo: s.fim, variacao: s.sobra };
 }
 /* Só o "gasto" do painelMes, sem refazer saldo e faturas a cada mês (a estimativa olha até 36 meses) */
-function gastoPorMes(db) {
+/* variavel: só o dia a dia, sem contas fixas, dívidas e parcelas, que já têm mês certo para sair */
+function gastoPorMes(db, variavel) {
   const itens = [...invoices(db).flatMap(i => i.items.map(c => ({ ...c, date: i.due }))),
     ...db.expenses.filter(e => e.method !== 'Crédito').map(e => ({ key: e.id, v: e.value, cat: e.cat, personId: e.personId, date: e.date }))];
   const dela = c => !!(c.personId || c.cat === 'Por Fora');
   const chaves = new Set(itens.filter(dela).map(c => c.key)), meus = {};
-  itens.filter(c => !(dela(c) || chaves.has(c.ref))).forEach(c => { const m = c.date.slice(0, 7); meus[m] = (meus[m] || 0) + c.v; });
-  return ym => (meus[ym] || 0)
+  itens.filter(c => !(dela(c) || chaves.has(c.ref)) && !(variavel && (c.part || c.key.startsWith('fix:')))).forEach(c => { const m = c.date.slice(0, 7); meus[m] = (meus[m] || 0) + c.v; });
+  return ym => (meus[ym] || 0) + (variavel ? 0 : 0
     + Object.entries(db.fixedPaid).reduce((s, [k, p]) => s + (k.endsWith('|' + ym) && !p.in ? p.v : 0), 0)
-    + db.fixed.filter(f => f.mode === 'conta' && f.start <= ym && (!f.end || ym < f.end) && !db.fixedPaid[f.id + '|' + ym]).reduce((s, f) => s + (fixedValue(f, ym) || 0), 0);
+    + db.fixed.filter(f => f.mode === 'conta' && f.start <= ym && (!f.end || ym < f.end) && !db.fixedPaid[f.id + '|' + ym]).reduce((s, f) => s + (fixedValue(f, ym) || 0), 0));
 }
 /* Gasto seu num mês típico: a mediana dos 3 meses fechados antes do atual (um mês fora do comum não pesa) */
 function gastoTipico(db, now = today(), gasto = gastoPorMes(db)) {
@@ -525,9 +535,9 @@ function gastoTipico(db, now = today(), gasto = gastoPorMes(db)) {
 /* O que ainda deve aparecer de gasto até o fim do mês "ate": o gasto típico menos o que já está lançado.
    No mês atual vale só a parte dos dias que faltam. "mes" é o do próprio mês; "total" soma desde o mês atual. */
 function estimativa(db, ate, now = today()) {
-  const cur = now.slice(0, 7), gasto = gastoPorMes(db), tipico = gastoTipico(db, now, gasto), dias = +dayIn(cur, 31).slice(8);
+  const cur = now.slice(0, 7), gasto = gastoPorMes(db, true), tipico = gastoTipico(db, now, gasto), dias = +dayIn(cur, 31).slice(8);
   let mes = 0, total = 0;
-  for (let m = cur, i = 0; m <= ate && i < 36; m = addM(m, 1), i++) {
+  for (let m = cur, i = 0; m <= ate && i < 49; m = addM(m, 1), i++) {
     const falta = Math.max(0, tipico - gasto(m));
     mes = Math.round(m === cur ? falta * (dias - +now.slice(8)) / dias : falta);
     total += mes;
@@ -575,8 +585,8 @@ function byCategory(db, ym) {
   const add = (c, v) => { t[c] = (t[c] || 0) + v; };
   invoices(db).filter(i => i.due.slice(0, 7) === ym).forEach(i => i.items.forEach(c => { if (!c.cbk) add(c.cat || 'Geral', c.v); }));
   db.expenses.filter(e => e.method !== 'Crédito' && e.date.slice(0, 7) === ym).forEach(e => add(e.cat, e.value));
-  Object.entries(db.fixedPaid).filter(([k, p]) => k.endsWith('|' + ym) && !p.in).forEach(([, p]) => add('Fixa', p.v));
-  db.fixed.filter(f => f.mode === 'conta' && f.start <= ym && (!f.end || ym < f.end) && !db.fixedPaid[f.id + '|' + ym]).forEach(f => add('Fixa', fixedValue(f, ym) || 0));
+  Object.entries(db.fixedPaid).filter(([k, p]) => k.endsWith('|' + ym) && !p.in).forEach(([k, p]) => add(k.startsWith('div-') ? 'Dívidas' : 'Fixa', p.v));
+  db.fixed.filter(f => f.mode === 'conta' && f.start <= ym && (!f.end || ym < f.end) && !db.fixedPaid[f.id + '|' + ym]).forEach(f => add(f.debt ? 'Dívidas' : 'Fixa', fixedValue(f, ym) || 0));
   return t;
 }
 /* junta o que mudou neste aparelho (mine) e na nuvem (theirs) desde a última sincronização (base) */
@@ -609,10 +619,11 @@ function merge3(base, mine, theirs) {
 }
 /* ---------- Dívidas: parcelas fixas (tabela Price). taxa em % ao mês, valores em centavos ---------- */
 const taxaMensal = ano => ((1 + ano / 100) ** (1 / 12) - 1) * 100;
-const parcelaPrice = (saldo, taxa, n) => { const i = taxa / 100; return i > 0 ? Math.round(saldo * i / (1 - (1 + i) ** -n)) : Math.ceil(saldo / n); };
+/* em prazo longo com juros altos, meio centavo a menos por mês viraria uma última parcela enorme: aí arredonda para cima */
+const parcelaPrice = (saldo, taxa, n) => { const i = taxa / 100; if (!(i > 0)) return Math.ceil(saldo / n); const p = saldo * i / (1 - (1 + i) ** -n); return ((1 + i) ** n - 1) / i / 2 > p / 10 ? Math.floor(p) + 1 : Math.round(p); };
 /* juros embutidos em n parcelas; null quando elas nem cobrem o saldo */
 function taxaDe(saldo, parcela, n) {
-  if (parcela * n < saldo) return null;
+  if (parcela * n < saldo) return saldo - parcela * n < n ? 0 : null; // faltar centavos é só arredondamento
   if (parcela * n - saldo < n) return 0; // só arredondamento
   let a = 0, b = 10;
   for (let k = 0; k < 100; k++) { const i = (a + b) / 2; if (saldo * i / (1 - (1 + i) ** -n) > parcela) b = i; else a = i; }
@@ -712,7 +723,7 @@ function gravarDivida(db, d) {
     return;
   }
   const values = []; rows.forEach((r, i) => { if (!i || r.parcela !== rows[i - 1].parcela) values.push({ from: r.date.slice(0, 7), v: r.parcela }); });
-  const f = { id, debt: d.id, name: d.name, day: d.day, mode: 'conta', accountId: d.accountId, cardId: '', auto: true, start: d.start, end: addM(d.start, rows.length), values };
+  const f = { id, debt: d.id, name: d.name, day: d.day, mode: d.folha ? 'lembrete' : 'conta', accountId: d.accountId, cardId: '', auto: true, start: d.start, end: addM(d.start, rows.length), values };
   if (ant) db.fixed[db.fixed.indexOf(ant)] = f; else db.fixed.push(f);
 }
 /* renda fixa do mês que vem (salário e outras entradas de todo mês) */
@@ -725,9 +736,9 @@ function simularCompra(db, { valor, n, taxa = 0, cardId = '' }, now = today()) {
   const cur = now.slice(0, 7), card = db.cards.find(c => c.id === cardId);
   const total = taxa > 0 ? parcelaPrice(valor, taxa, n) * n : valor, first = card && invoiceDue(card, now);
   const parcelas = split(total, n).map((v, i) => ({ v, date: card ? faturaDe(card, first, i) : n === 1 ? now : dayIn(addM(cur, i + 1), +now.slice(8)) }));
-  const ultimo = parcelas[n - 1].date.slice(0, 7), ev = events(db, now), gasto = gastoPorMes(db), tipico = gastoTipico(db, now, gasto), dias = +dayIn(cur, 31).slice(8);
+  const ultimo = parcelas[n - 1].date.slice(0, 7), ev = events(db, now), gasto = gastoPorMes(db, true), tipico = gastoTipico(db, now, gasto), dias = +dayIn(cur, 31).slice(8);
   const meses = []; let est = 0, antAntes = balance(db, now, null, ev, now), antDepois = antAntes, somaNova = 0;
-  for (let k = 0, m = cur; k < 36 && (k < 6 || m <= ultimo); k++, m = addM(m, 1)) {
+  for (let k = 0, m = cur; k < 49 && (k < 6 || m <= ultimo); k++, m = addM(m, 1)) {
     const falta = Math.max(0, tipico - gasto(m)), nova = parcelas.filter(p => p.date.slice(0, 7) === m).reduce((s, p) => s + p.v, 0);
     est += Math.round(m === cur ? falta * (dias - +now.slice(8)) / dias : falta); somaNova += nova;
     const antes = balance(db, dayIn(m, 31), null, ev, now) - est, depois = antes - somaNova;
@@ -737,7 +748,7 @@ function simularCompra(db, { valor, n, taxa = 0, cardId = '' }, now = today()) {
   const renda = rendaMensal(db, now), ref = parcelas[0].date.slice(0, 7) > cur ? parcelas[0].date.slice(0, 7) : addM(cur, 1);
   const neg = k => (meses.find(x => x[k] < 0) || {}).m || '', negAntes = neg('antes'), negDepois = neg('depois');
   const apertados = meses.filter((x, i) => i && x.nova > 0 && x.sobraDepois < 0).length;
-  const comprometido = -ev.filter(e => e.type === 'saida' && e.date.slice(0, 7) === ref).reduce((s, e) => s + e.v, 0);
+  const comprometido = 0 - ev.filter(e => e.type === 'saida' && e.date.slice(0, 7) === ref).reduce((s, e) => s + e.v, 0);
   const novaRef = parcelas.filter(p => p.date.slice(0, 7) === ref).reduce((s, p) => s + p.v, 0);
   const status = !renda ? 'semrenda' : negAntes ? 'ja' : negDepois ? 'nega' : apertados ? 'aperta' : 'cabe';
   return { total, parcelas, meses, renda, ref, comprometido, novaRef, negAntes, negDepois, apertados, status, ev };

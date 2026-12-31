@@ -7,15 +7,15 @@ const AJUDA = {
     ['Quanto recebe', 'É opcional, mas é com isso que o app diz se uma compra cabe. Coloque o valor que cai na conta e o dia.']], 'Dá para mudar tudo depois, em Saldo e em Fixas.'],
   comecar2: ['O cartão diz ao app em qual fatura cada compra vai cair.', [
     ['Dia em que vence', 'É o último dia para pagar a fatura. Aparece no app do cartão.'],
-    ['Qual dia você sabe?', 'Escolha o dia em que a fatura fecha ou o melhor dia de compra. Basta um: o app calcula o outro.'],
+    ['Qual dia você sabe?', 'Escolha o dia em que a fatura fecha ou o melhor dia de compra. Basta um: o app calcula o outro. Não sabe nenhum? Escolha Não sei e o app estima.'],
     ['Confira a frase abaixo', 'Ela mostra em qual fatura entraria uma compra feita hoje. Se não bater com o banco, ajuste o dia.'],
     ['Limite', 'É opcional. Serve para ver quanto ainda está livre.']], 'Tem mais de um cartão? Cadastre um agora e os outros depois, em Cartões. Se não usa, toque em Não uso cartão.'],
   comecar3: ['Lance um gasto real para ver como é rápido.', [
     ['Valor e o que foi', 'Digite quanto gastou e uma palavra para lembrar, como Mercado.'],
     ['Categoria', 'É o tipo do gasto. Serve para ver para onde vai o dinheiro.'],
-    ['Como pagou', 'No crédito, entra na fatura. Nas outras formas, sai do saldo.']], 'Se esse gasto já estava descontado no saldo que você digitou, toque em Pular.'],
+    ['Como pagou', 'No crédito, entra na fatura. Nas outras formas, sai do saldo.']], 'Se esse gasto já estava descontado no saldo que você digitou, escolha Sim, só anote o gasto. Se não quer lançar agora, toque em Pular.'],
   inicio: ['É o resumo do seu dinheiro: quanto tem, o que vai vencer e quanto deve sobrar.', [
-    ['Ver o saldo', 'O número grande é o saldo de hoje. Abaixo dele, quanto deve ter no fim do mês. Se estiver fechado, toque em Ver saldo.'],
+    ['Ver o saldo', 'O número grande é o saldo de hoje. Abaixo dele, quanto deve ter no fim do mês. Se estiver escondido, toque em Ver saldo.'],
     ['Lançar rápido', 'Use os botões Despesa, Receita, Saldo e Cartões.'],
     ['Saber se uma compra cabe', 'Toque em Uma nova compra cabe no meu bolso?'],
     ['Entender o mês', 'Entra, Sai e Sobra são do mês inteiro, com o que já está previsto.'],
@@ -36,7 +36,7 @@ const AJUDA = {
     ['3. Escolha a categoria', 'É o tipo do gasto. Use Por Fora só quando outra pessoa vai te pagar.'],
     ['4. Escolha como pagou', 'Crédito entra na fatura do cartão. Débito, Pix e Dinheiro saem da conta que você escolher.'],
     ['5. No crédito, veja o cartão e as parcelas', 'O app sugere o cartão com mais prazo e mostra em qual fatura entra cada parcela. Digite o valor total da compra, não o da parcela.'],
-    ['6. Toque em Lançar despesa', 'Errou? Toque em Desfazer, na faixa que aparece embaixo.'],
+    ['6. Toque em Lançar despesa', 'Errou? Toque em Desfazer, na faixa que aparece no alto.'],
     ['Repetir um gasto', 'Toque em um dos recentes no topo: os campos se preenchem sozinhos.'],
     ['Corrigir um antigo', 'Toque nele em Últimos lançamentos.']], 'Antes de uma compra grande, toque em Ver se cabe antes de comprar.'],
   receitas: ['Anote aqui o dinheiro que entra: venda, serviço, presente, reembolso.', [
@@ -74,28 +74,29 @@ const AJUDA = {
     ['Ver o futuro', 'Em Até quando vão as parcelas, cada linha é um mês. Ela avisa quando uma compra termina.'],
     ['Ver uma compra', 'Toque em Ver parcelas para saber em qual fatura cai cada uma e quais já foram pagas.'],
     ['Corrigir', 'Toque em Editar.'],
+    ['Adiantar parcelas', 'Toque em Ver parcelas: o app mostra a partir de qual desconto vale a pena. Se adiantar no banco, lance o desconto como estorno. As parcelas continuam nos meses em que venceriam.'],
     ['Testar mais uma', 'Toque em Uma nova parcela cabe?'],
     ['Ver as que acabaram', 'Toque em Quitadas.'],
-    ['Parecem parcelas', 'Se o app achar valores iguais em meses seguidos, ele pergunta. Assinatura não é parcela: toque em Não é.']], 'Para criar uma, lance uma despesa no crédito com 2 parcelas ou mais. Empréstimos ficam em Dívidas.'],
+    ['Parecem parcelas', 'Se o app achar valores iguais em meses seguidos, ele pergunta. Assinatura não é parcela: toque em Não é.']], 'Para criar uma, lance uma despesa no crédito com 2 parcelas ou mais. Empréstimo, carnê e crediário ficam em Dívidas.'],
   conferir: ['Descobre se esqueceu de lançar alguma compra no cartão.', [
     ['1. Abra o app do banco', 'Veja quanto do limite está em uso.'],
     ['2. Digite aqui o valor em uso', 'O app compara com o que está lançado.'],
     ['Se faltar', 'Procure a compra esquecida e lance, ou toque em Adicionar esse valor.'],
     ['Se sobrar', 'Veja se há compra repetida ou fatura paga que não foi marcada.']], 'Digite o limite usado, e não o disponível.'],
   saldo: ['Aqui você confere se o app está igual ao banco.', [
-    ['Corrigir o saldo', 'Veja o valor no banco, digite em cada conta e toque em Salvar saldo do dia.'],
+    ['Corrigir o saldo', 'Veja o valor no app do banco. Volte aqui, toque em Ver saldo (pede a senha ou a digital), digite o valor de cada conta e toque em Salvar saldo do dia.'],
     ['Corrigir um dia passado', 'Troque a data no topo.'],
     ['Criar ou mudar contas', 'Use + Nova conta e Editar ou remover contas. Dinheiro na carteira também é uma conta.'],
     ['Ver o que vem pela frente', 'Em Projeção, cada linha é uma entrada ou saída prevista e o saldo depois dela.'],
     ['Passar dinheiro de uma conta para outra', 'Toque em Transferir entre contas, no fim da tela. Não conta como gasto.']], 'Conferir uma vez por semana já basta. O saldo que você salva vale mais que a conta do app.'],
   fixas: ['São as contas e entradas que se repetem todo mês. Cadastre uma vez só.', [
-    ['Cadastrar o salário', 'Toque em + Nova conta fixa e escolha Entrada todo mês (salário).'],
-    ['Cadastrar uma conta', 'Escolha Descontar da conta, para aluguel e luz, ou Lançar no cartão, para assinaturas.'],
+    ['Cadastrar o salário', 'Toque em + Salário ou outra entrada.'],
+    ['Cadastrar uma conta', 'Toque em + Nova conta fixa. Escolha Desconta da conta, para aluguel e luz, ou Lançar no cartão, para assinaturas.'],
     ['Só ser lembrado', 'Escolha Só lembrete: aparece, mas não mexe no saldo.'],
     ['Mudar o valor', 'Toque em Editar e diga a partir de qual mês vale. Os meses antigos não mudam.'],
     ['Não foi paga ainda', 'Toque em Desfazer para ela voltar a ficar em aberto.']], 'Para conta que varia, como luz, use um valor médio e ajuste quando chegar.'],
   calendario: ['Mostra em que dia o dinheiro entra, sai e quanto sobra.', [
-    ['Ler o calendário', 'Verde é dinheiro entrando. Amarelo é conta ou gasto. O número pequeno é o saldo previsto no fim do dia.'],
+    ['Ler o calendário', 'Verde é dinheiro entrando. Amarelo é conta ou gasto. O número pequeno é o saldo previsto no fim do dia. Aparece ••? Toque em Ver saldo.'],
     ['Ver um dia', 'Toque nele: os detalhes aparecem embaixo.'],
     ['Trocar de mês', 'Use as setas. Dá para olhar meses futuros.'],
     ['Ver em tabela', 'Toque em Ver tabela do mês.'],
@@ -133,7 +134,8 @@ const AJUDA = {
     ['3. Escolha como vai pagar', 'Um cartão, ou Boleto ou empréstimo.'],
     ['4. Toque em Ver o impacto', 'O app responde se cabe, se aperta ou se não cabe, e mostra cada mês com a compra.'],
     ['Decidiu comprar?', 'Toque no botão do fim para lançar sem digitar de novo.']], 'Simular não lança nada. Para uma resposta certa, sua renda precisa estar em Fixas.'],
-  fora: ['Controle o que outras pessoas te devem, como uma compra feita no seu cartão.', [
+  fora: ['Controle o que outras pessoas devem a você: uma compra no seu cartão ou dinheiro emprestado. A categoria se chama Por Fora.', [
+    ['Emprestou faz tempo?', 'Ao lançar, coloque o dia em que emprestou, ou marque Sim, só anote. O saldo não muda.'],
     ['1. Cadastre a pessoa', 'Toque em + Nova pessoa.'],
     ['2. Lance a compra dela', 'Toque em + Lançar na pessoa. Se for parcelada, o app separa mês a mês.'],
     ['3. Quando ela pagar', 'Toque em Recebi um pagamento e digite quanto foi. Pode ser só uma parte.'],
@@ -141,7 +143,7 @@ const AJUDA = {
     ['Marcar uma parcela', 'Toque em Recebi ao lado dela. Foi engano? Toque em Recebido para voltar.'],
     ['Ignorar coisas antigas', 'Toque em Mudar a data inicial.']], 'Não lance o pagamento também como Receita, para não contar duas vezes.'],
   fluxo: ['É o mês em tabela, dia por dia.', [
-    ['Ler a tabela', 'Cada linha é um dia com movimento: o que entrou, o que saiu e o saldo no fim.'],
+    ['Ler a tabela', 'Cada linha é um dia com movimento: o que entrou, as contas e faturas, os gastos do dia a dia e o saldo no fim.'],
     ['Entender o ✓', 'Marca o dia em que você salvou o saldo. O número ao lado é a diferença para os lançamentos.'],
     ['Trocar de mês', 'Use as setas do topo.']], 'Diferença grande no ✓ costuma ser gasto que não foi lançado.'],
   ano: ['O ano inteiro em uma tela.', [
@@ -169,9 +171,9 @@ const AJUDA = {
     ['Em dinheiro de hoje', 'É quanto o total compraria agora, porque os preços sobem até lá.']], 'É só uma conta: o app não aplica o dinheiro nem recomenda investimento.'],
   menu: ['Daqui você chega a todas as telas.', [
     ['Ver com números de exemplo', 'Abre o app já preenchido, para você entender como funciona. Seus dados não mudam.'],
-    ['Lançar e consultar', 'Despesa e Receita anotam. Saldo confere com o banco. Extrato lista tudo.'],
-    ['Compromissos', 'Cartões, Fixas (o que se repete todo mês), Parceladas e Dívidas.'],
-    ['Decidir', 'Cabe no bolso? testa uma compra. Investir mostra quanto o dinheiro guardado pode virar. Planejar define limites e objetivos.'],
+    ['Dia a dia', 'Despesa e Receita anotam. Saldo confere com o banco. Extrato lista tudo. Fixas guarda o que se repete todo mês.'],
+    ['Compromissos', 'Cartões, Faturas, Parceladas, Dívidas e Por Fora, que é o que os outros te devem.'],
+    ['Futuro', 'Cabe no bolso? testa uma compra. Investir mostra quanto o dinheiro guardado pode virar. Planejar define limites e objetivos.'],
     ['Análises', 'Resumo, Painel, Ano e Fluxo diário mostram para onde vai o dinheiro. Deixe para quando já estiver acostumado.'],
     ['Bloquear', 'O botão do fim fecha o app com a sua senha.']], 'Nas primeiras semanas, bastam Lançar, Cartões, Fixas e Cabe no bolso?']
 };
@@ -184,19 +186,21 @@ const AJUDA_FORM = [
     ['Cashback', 'É a parte que volta para você. Digite a porcentagem que o cartão informa.'],
     ['Mensalidade', 'Digite se o cartão cobra. Se fica grátis a partir de um gasto, informe o valor.'],
     ['Cartão novo ou vencimento trocado', 'Só preencha se o banco mudou o dia: diga quando vence a fatura aberta e o melhor dia depois dela.']]]],
-  [/^(Nova|Editar) conta fixa/, ['Cadastre uma vez e o app repete todo mês.', [
-    ['O que o app faz?', 'Descontar da conta: aluguel, luz. Entrada todo mês: salário. Lançar no cartão: assinaturas. Só lembrete: não mexe no saldo.'],
+  [/^(Nova|Editar) (conta|entrada) fixa/, ['Cadastre uma vez e o app repete todo mês.', [
+    ['O que o app faz?', 'Desconta da conta: aluguel, luz. Entra na conta: salário. Lançar no cartão: assinaturas. Só lembrete: não mexe no saldo.'],
     ['Começa no mês', 'Ao mudar o valor, escolha a partir de qual mês. Os anteriores não mudam.'],
     ['Lançar automaticamente', 'Ligado, o app marca como pago no dia. Desligado, você marca.']]]],
   [/^(Nova|Editar) dívida/, ['Você não precisa saber tudo: o app calcula o que faltar.', [
-    ['Quanto falta para quitar', 'É o valor para pagar tudo hoje. Peça ao credor ou veja no app do banco.'],
+    ['Quanto falta para quitar', 'É o valor para pagar tudo hoje. Peça ao credor ou veja no app do banco. Não sabe? Deixe vazio: o app usa a parcela vezes quantas faltam.'],
+    ['Consignado', 'Se a parcela já sai antes de o salário cair, marque Já vem descontada do salário.'],
+    ['Cheque especial', 'Se a sua conta já aparece negativa, não cadastre: o valor já está no saldo.'],
     ['O que você não sabe?', 'Escolha juros, parcela ou quantas faltam, e preencha os outros dois.'],
     ['Juros', 'Veja no contrato se é ao mês ou ao ano e escolha a opção certa.'],
     ['Reajuste', 'É um aumento além dos juros. Procure no contrato as palavras correção monetária, reajuste ou o nome do índice.'],
     ['Todo mês ou uma vez por ano?', 'O contrato diz. Reajuste mensal só é permitido em contrato de imóvel de 36 meses ou mais.'],
     ['Quanto deve subir', 'Pode deixar vazio: o app usa o que o índice somou nos últimos 12 meses.']]]],
   [/^Lançar estorno/, ['Use quando a loja devolver o dinheiro no cartão.', [
-    ['Compra inteira', 'Escolha a compra e deixe o valor vazio.'],
+    ['Valor inteiro', 'Escolha a compra e deixe o valor vazio. Em compra parcelada, vale para aquela parcela.'],
     ['Só uma parte', 'Escolha a compra e digite o valor devolvido.']]]],
   [/^Jogar para/, ['Passa o que está em aberto para a fatura do mês seguinte, só aqui no app.', [
     ['Cartão que ainda não começou a cobrar', 'Marque a opção: as compras novas também vão para o mês seguinte.'],

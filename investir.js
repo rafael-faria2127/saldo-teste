@@ -93,10 +93,12 @@ function opcoesComparar(ate) {
 const invVazio = () => ({ mensal: '', inicial: '', reajTipo: '', reaj: '', modo: 'tempo', anos: '5', meta: '', onde: 'cdb', taxa: '', decimo: '', v13: '', parc: false, aum: false, aumPct: '5', ver: false, de: '' });
 let inv = invVazio();
 document.addEventListener('input', e => { const k = e.target.dataset.inv; if (k) mudaInv(k, e.target.value); });
-document.addEventListener('change', e => { const k = e.target.dataset.inv; if (k && e.target.tagName === 'SELECT') { mudaInv(k, e.target.value); render(); } });
+document.addEventListener('change', e => { const k = e.target.dataset.inv; if (!k) return; if (e.target.tagName === 'SELECT') { mudaInv(k, e.target.value); render(); } else if (NO_RESULTADO.includes(k)) renderDepois(); });
+const NO_RESULTADO = ['v13', 'aumPct']; // estes campos ficam dentro do resultado: ele só é refeito ao sair do campo
 function mudaInv(k, v) {
   if (inv[k] === v) return;
   inv[k] = v; if (k === 'mensal') inv.de = '';
+  if (NO_RESULTADO.includes(k)) return;
   if (inv.ver) { inv.ver = false; const r = $('#invres'); if (r) r.innerHTML = '<p class="small">Você mudou um valor. Toque em Simular de novo.</p>'; }
 }
 function abrirInvestir(x = {}) { inv = { ...invVazio(), ...x }; go('investir'); if (inv.ver) $('#invres')?.scrollIntoView({ block: 'start' }); }
@@ -122,12 +124,12 @@ function vInvestir() {
   return '<h1>Investir</h1>'
     + `<div class="hero"><label for="i_mensal" style="margin-top:0">Quanto quer guardar por mês (R$)</label><input id="i_mensal" data-inv="mensal" ${dinheiroInv} value="${esc(inv.mensal)}" autocomplete="off">${inv.de ? `<div class="soft" style="margin-top:8px">${esc(inv.de)}</div>` : ''}</div>`
     + `<div class="chips">${sug.map(([v, t]) => btn(t, () => { inv.mensal = money(v); inv.de = ''; render(); }, cInv(inv.mensal) === v ? 'on' : '')).join('')}</div>`
-    + '<label>O que você quer descobrir?</label>' + chips([['tempo', 'Quanto vou ter'], ['meta', 'Quando chego a um valor']], inv.modo, v => inv.modo = v)
+    + '<label>O que você quer descobrir?</label>' + chips([['tempo', 'Quanto vou ter'], ['meta', 'Quando chego a um valor']], inv.modo, v => { inv.modo = v; if (v === 'meta' && !cInv(inv.meta)) inv.ver = false; })
     + (inv.modo === 'tempo' ? '<label>Por quanto tempo</label>' + chips([['1', '1 ano'], ['2', '2 anos'], ['5', '5 anos'], ['10', '10 anos'], ['20', '20 anos']], inv.anos, v => inv.anos = v)
       : campoInv('meta', 'Valor que quer alcançar (R$)', dinheiroInv) + (db.goals.length ? `<div class="chips" style="margin-top:8px">${db.goals.map(g => btn(esc(g.name), () => { inv.meta = money(g.target); inv.inicial = g.saved ? money(g.saved) : ''; render(); })).join('')}</div>` : ''))
     + `<label for="i_onde">Onde simular</label><select id="i_onde" data-inv="onde">${ops.map(o => `<option value="${esc(o.id)}" ${o.id === inv.onde ? 'selected' : ''}>${esc(o.nome)}${o.venc || o.id === 'manual' ? ' · ' + esc(o.diz) : ''}</option>`).join('')}</select>`
-    + (inv.onde === 'manual' ? campoInv('taxa', 'Rendimento em % ao ano', 'inputmode="text" placeholder="Ex.: 10"') : `<p class="small">Pela taxa de hoje, rende perto de <b>${pctBr(taxaInvest(op, m))}</b> ao ano antes do imposto. O IPCA está em <b>${pctBr(m.ipca)}</b>.</p>`)
-    + `<details class="box passos" ${inv.reajTipo || inv.inicial ? 'open' : ''}><summary><b>Já tenho um valor ou vou aumentar todo ano</b></summary>${campoInv('inicial', 'Quanto já tem guardado (R$)', dinheiroInv)}<label>Aumentar o valor mensal todo ano?</label>${chips([['', 'Não'], ['pct', 'Em %'], ['valor', 'Em R$']], inv.reajTipo, v => { inv.reajTipo = v; inv.reaj = v === 'pct' ? String(+m.ipca.toFixed(2)).replace('.', ',') : ''; inv.ver = false; })}${inv.reajTipo === 'pct' ? campoInv('reaj', 'Aumento por ano, em % (começa com o IPCA de hoje)') : inv.reajTipo === 'valor' ? campoInv('reaj', 'Quanto a mais por mês, a cada ano (R$)', dinheiroInv) : ''}</details>`
+    + (inv.onde === 'manual' ? campoInv('taxa', 'Rendimento em % ao ano', 'inputmode="text" placeholder="Ex.: 10"') : `<p class="small">${mercado.cdi ? 'Pela taxa de hoje' : `Pela última taxa conhecida (${br(REND.cdiEm)})`}, rende perto de <b>${pctBr(taxaInvest(op, m))}</b> ao ano antes do imposto. O IPCA está em <b>${pctBr(m.ipca)}</b>.</p>`)
+    + `<details class="box passos" ${inv.reajTipo || inv.inicial ? 'open' : ''}><summary><b>Já tenho um valor ou vou aumentar todo ano</b></summary>${campoInv('inicial', /metade do 13º/.test(inv.de || '') ? 'Valor para começar (aqui, metade do 13º deste ano)' : 'Quanto já tem guardado (R$)', dinheiroInv)}<label>Aumentar o valor mensal todo ano?</label>${chips([['', 'Não'], ['pct', 'Em %'], ['valor', 'Em R$']], inv.reajTipo, v => { inv.reajTipo = v; inv.reaj = v === 'pct' ? String(+m.ipca.toFixed(2)).replace('.', ',') : ''; inv.ver = false; })}${inv.reajTipo === 'pct' ? campoInv('reaj', 'Aumento por ano, em % (começa com o IPCA de hoje)') : inv.reajTipo === 'valor' ? campoInv('reaj', 'Quanto a mais por mês, a cada ano (R$)', dinheiroInv) : ''}</details>`
     + btn('Simular', () => {
       const r = lerPct(inv.reaj);
       if (!need(cInv(inv.mensal) > 0 || cInv(inv.inicial) > 0, 'Digite quanto quer guardar por mês.') || !need(inv.modo === 'tempo' || cInv(inv.meta) > 0, 'Digite o valor que quer alcançar.')) return;
@@ -164,7 +166,7 @@ function boxAtalhos(porMeta, meta, n) {
   if (v13) l.push({ t: 'Investir metade do 13º', x: `${brl(Math.round(v13 / 2))} em novembro, todo ano`, on: inv.decimo === 'metade', at: { decimo: 'metade' } }, { t: 'Investir o 13º inteiro', x: `${brl(v13)} por ano`, on: inv.decimo === 'todo', at: { decimo: 'todo' } });
   if (fim.length) l.push({ t: 'Guardar as parcelas que acabam', x: `${brl(fim.reduce((s, f) => s + f.v, 0))} por mês, aos poucos, até ${mesCurto(fim[fim.length - 1].desde)}`, on: inv.parc, at: { parc: true } });
   if (renda) l.push({ t: 'Guardar metade de cada aumento', x: `renda subindo ${pctBr(lerPct(inv.aumPct) || 0)} ao ano`, on: inv.aum, at: { aum: true } });
-  if (!l.length) return box(head('Atalhos') + '<p class="small">Cadastre o seu salário em Fixas para ver o efeito do 13º e de um aumento.</p>' + btn('Cadastrar minha renda', () => go('fixas'), 'add'));
+  if (!l.length) return box(head('Atalhos') + '<p class="small">Cadastre o seu salário em Fixas para ver o efeito do 13º e de um aumento.</p>' + btn('Cadastrar minha renda', () => editFixed(null, true), 'add'));
   const mais = Math.max(1000, Math.round(cInv(inv.mensal) / 1000) * 100); // 10% do valor, arredondado para reais
   l.forEach(a => a.r = medir(planoInvest({ ...nada, ...a.at }, op)));
   l.push({ t: `Guardar ${brl(mais)} a mais por mês`, x: 'a partir de agora', soma: mais, r: medir({ ...base, mensal: base.mensal + mais }) });
@@ -188,12 +190,12 @@ function box13(porMeta, meta, n) {
 }
 function boxComparar(n) {
   const ate = addM(today().slice(0, 7), n + 1), l = opcoesComparar(ate).map(o => ({ o, f: projetar(planoInvest(inv, o), n)[n - 1] })).sort((a, b) => b.f.liquido - a.f.liquido);
-  return box(head('O mesmo dinheiro em cada lugar') + `<p class="small">Em ${tempoTxt(n)}, já sem imposto e custódia.</p>` + l.map(({ o, f }) => row(`${esc(o.nome)}<br><span class="small">${esc(o.diz)}</span>`, `<b>${brl(f.liquido)}</b><br><span class="small">rende ${brl(f.liquido - f.aportado)}</span>`)).join('')
+  return box(head('O mesmo dinheiro em cada lugar') + `<p class="small">Em ${tempoTxt(n)}, já sem imposto e custódia.</p>` + l.map(({ o, f }) => row(`${esc(o.nome)}<br><span class="small">${esc(o.diz)}${o.venc && o.venc.slice(0, 7) < f.m ? `<br>vence em ${o.venc.slice(0, 4)}; depois, a taxa pode ser outra` : ''}</span>`, `<b>${brl(f.liquido)}</b><br><span class="small">rende ${brl(f.liquido - f.aportado)}</span>`)).join('')
     + '<p class="small">A ordem só vale se as taxas de hoje continuarem iguais. Compare também o risco, o prazo e quando você pode precisar do dinheiro.</p>');
 }
 function boxTaxas() {
   const m = indicadores(), l = opcoesInvest().filter(o => o.venc), t = mercado.tesouro;
-  return box(head('IPCA e títulos de hoje', link('Mercado', () => go('mercado'))) + row('IPCA em 12 meses', `<b>${pctBr(m.ipca)}</b>`) + row('Selic', `<b>${pctBr(m.selic)}</b>`) + row('CDI', `<b>${pctBr(m.cdi)}</b>`)
+  return box(head(mercado.cdi ? 'IPCA e títulos de hoje' : 'Últimas taxas conhecidas', link('Mercado', () => go('mercado'))) + row('IPCA em 12 meses', `<b>${pctBr(m.ipca)}</b>`) + row('Selic', `<b>${pctBr(m.selic)}</b>`) + row('CDI', `<b>${pctBr(m.cdi)}</b>`)
     + (l.length ? `<details class="passos"><summary>Ver ${l.length} títulos do Tesouro</summary>${l.map(o => btn(`<span><b>${esc(o.nome)}</b><small>vence ${br(o.venc)}</small></span><b>${esc(o.diz)}</b>`, () => { inv.onde = o.id; render(); toast('Título escolhido na simulação'); }, 'atalho')).join('')}<p class="small">Taxas de ${br(t.data)}. Toque em um para usar na simulação.</p></details>` : '<p class="small">Os títulos aparecem quando houver internet.</p>'));
 }
 
@@ -205,17 +207,18 @@ const listaNomes = l => l.length > 2 ? `${l.slice(0, 2).map(esc).join(', ')} e m
 function boxSobra(curto) {
   const l = alivios(db, today().slice(0, 7)).filter(a => a.dia > today()); if (!l.length) return '';
   const maior = l.reduce((a, b) => b.v > a.v ? b : a), r = invPadrao(maior.v), outros = l.filter(a => a !== maior);
-  return `<div class="box sobra">${head('Quando vai sobrar mais')}<p class="lead">Em <b>${mesCurto(maior.livre)}</b> você deixa de pagar <b>${brl(maior.v)}</b> por mês.</p><p class="small">Termina: ${listaNomes(maior.nomes)}.</p><p>Se investir esse valor todo mês, em 1 ano terá cerca de <b class="pos">${brl(r.liquido)}</b>, sendo ${brl(r.liquido - r.aportado)} de rendimento.</p>${btn('Simular com esse valor', () => simularSobra(maior), 'add')}`
+  return `<div class="box sobra">${head('Quando vai sobrar mais')}<p class="lead">Em <b>${mesCurto(maior.livre)}</b> você deixa de pagar <b>${brl(maior.v)}</b> por mês.</p><p class="small">Termina: ${listaNomes(maior.nomes)}.</p><p>Se investir esse valor todo mês, em 1 ano teria cerca de <b class="pos">${brl(r.liquido)}</b>, sendo ${brl(r.liquido - r.aportado)} de rendimento.</p>${btn('Simular com esse valor', () => simularSobra(maior), 'add')}`
     + (outros.length && !curto ? `<details class="passos" open><summary>Outros meses em que sobra</summary>${outros.map(a => btn(`<span><b>${mesCurto(a.livre)}: ${brl(a.v)} por mês</b><small>termina ${listaNomes(a.nomes)}</small></span><b class="pos">1 ano: ${brl(invPadrao(a.v).liquido)}</b>`, () => simularSobra(a), 'atalho')).join('')}</details>` : '') + '</div>';
 }
 /* cartão do Início: parcela grande que acabou, época do 13º, próxima folga ou um primeiro passo */
+const NAO_E = '<p class="small">É uma simulação, não uma recomendação.</p>';
 function boxGuardar() {
   const hoje = today(), cur = hoje.slice(0, 7), renda = rendaMensal(db), grande = Math.max(10000, renda * .03), fim = alivios(db, addM(cur, -1));
   const acabou = fim.filter(a => a.dia <= hoje && a.v >= grande).pop();
-  if (acabou) { const r = invPadrao(acabou.v); return `<div class="box sobra">${head('Uma parcela acabou')}<p class="lead">Você parou de pagar <b>${brl(acabou.v)}</b> por mês.</p><p class="small">Terminou: ${listaNomes(acabou.nomes)}.</p><p>Guarde antes de gastar com outra coisa: investindo esse valor, em 1 ano terá cerca de <b class="pos">${brl(r.liquido)}</b>.</p>${btn('Simular 1 ano', () => simularSobra(acabou), 'add')}</div>`; }
-  if (renda && +cur.slice(5) >= 10) return `<div class="box sobra">${head('E se você guardar metade do 13º?')}<p>Veja quanto <b>${brl(Math.round(renda / 2))}</b> por ano podem virar, sem mexer no seu dia a dia.</p>${btn('Simular o 13º', () => abrirInvestir({ inicial: money(Math.round(renda / 2)), decimo: 'metade', ver: true, de: 'Só com metade do 13º, todo ano' }), 'add')}</div>`;
+  if (acabou) { const r = invPadrao(acabou.v); return `<div class="box sobra">${head('Uma parcela acabou')}<p class="lead">Você parou de pagar <b>${brl(acabou.v)}</b> por mês.</p><p class="small">Terminou: ${listaNomes(acabou.nomes)}.</p><p>Guarde antes de gastar com outra coisa: investindo esse valor, em 1 ano teria cerca de <b class="pos">${brl(r.liquido)}</b>.</p>${NAO_E}${btn('Simular 1 ano', () => simularSobra(acabou), 'add')}</div>`; }
+  if (renda && +cur.slice(5) >= 10) return `<div class="box sobra">${head('Recebe 13º? E se guardar metade?')}<p>Veja quanto <b>${brl(Math.round(renda / 2))}</b> por ano podem virar, sem mexer no seu dia a dia.</p>${btn('Simular o 13º', () => abrirInvestir({ inicial: money(Math.round(renda / 2)), decimo: 'metade', ver: true, de: 'Só com metade do 13º, todo ano' }), 'add')}</div>`;
   const prox = fim.filter(a => a.dia > hoje && a.v >= grande)[0];
-  if (prox) { const r = invPadrao(prox.v); return `<div class="box sobra">${head('Vai sobrar dinheiro')}<p class="lead">Em <b>${mesCurto(prox.livre)}</b> você deixa de pagar <b>${brl(prox.v)}</b> por mês.</p><p>Investindo esse valor por 1 ano, teria cerca de <b class="pos">${brl(r.liquido)}</b>.</p>${btn('Simular', () => simularSobra(prox), 'add')}</div>`; }
+  if (prox) { const r = invPadrao(prox.v); return `<div class="box sobra">${head('Vai sobrar dinheiro')}<p class="lead">Em <b>${mesCurto(prox.livre)}</b> você deixa de pagar <b>${brl(prox.v)}</b> por mês.</p><p>Investindo esse valor por 1 ano, teria cerca de <b class="pos">${brl(r.liquido)}</b>.</p>${NAO_E}${btn('Simular', () => simularSobra(prox), 'add')}</div>`; }
   const v = renda ? Math.max(5000, Math.round(renda / 2000) * 100) : 10000, r = invPadrao(v);
-  return `<div class="box sobra">${head('Comece pequeno')}<p>Guardando <b>${brl(v)}</b> por mês, em 1 ano você teria cerca de <b class="pos">${brl(r.liquido)}</b>.</p>${btn('Simular', () => abrirInvestir({ mensal: money(v), anos: '1', ver: true }), 'add')}</div>`;
+  return `<div class="box sobra">${head('Comece pequeno')}<p>Guardando <b>${brl(v)}</b> por mês, em 1 ano você teria cerca de <b class="pos">${brl(r.liquido)}</b>.</p>${NAO_E}${btn('Simular', () => abrirInvestir({ mensal: money(v), anos: '1', ver: true }), 'add')}</div>`;
 }
