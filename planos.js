@@ -71,7 +71,7 @@ function verDivida(d) {
 function vDividas() {
   const l = db.debts.map(d => ({ d, s: d.start ? situacaoDivida(d) : null })), at = l.filter(x => x.s && x.s.faltam), renda = rendaMensal(db);
   const soma = f => at.reduce((t, x) => t + f(x), 0), mes = soma(x => x.s.parcela), maior = at.length > 1 ? at.reduce((a, b) => b.d.taxa > a.d.taxa ? b : a) : null;
-  let h = '<h1>Dívidas</h1>' + help('Cadastre empréstimos, financiamentos e acordos. O app calcula os juros, mostra quando termina e já desconta as parcelas do saldo previsto e do calendário. As contas usam parcelas fixas (tabela Price). O contrato pode ter seguro, tarifa ou outra regra, então confira com o credor o valor para quitar.');
+  let h = '<h1>Dívidas</h1>';
   if (!l.length) return h + box('<h2>Nenhuma dívida cadastrada</h2><p>Tem empréstimo, financiamento ou acordo? Cadastre para ver quanto paga de juros e em que mês fica livre.</p>') + btn('+ Nova dívida', () => editDebt(), 'pri') + '<p class="small">Compra parcelada no cartão fica em Parceladas, para não contar duas vezes.</p>';
   if (at.length) h += `<div class="hero">Falta para quitar tudo<b class="big">${brl(soma(x => x.s.saldo))}</b><span class="soft">Livre em ${mesCurto(at.map(x => x.s.fim).sort().pop())}, se nada mudar</span></div>
     <div class="kpis"><div class="box"><span class="small">Parcelas por mês</span><b>${brl(mes)}</b></div><div class="box"><span class="small">Juros até o fim</span><b class="neg">${brl(soma(x => x.s.juros))}</b></div></div>`
@@ -103,7 +103,7 @@ function abrirSimulador(valor, n, onde) { sim = { ...simVazio(), value: valor ||
 function vSimular() {
   const cartoes = opts(db.cards);
   if (sim.onde !== 'conta' && !cartoes.some(c => c[0] === sim.onde)) sim.onde = cartoes.length ? cartoes[0][0] : 'conta';
-  return '<h1>Cabe no meu bolso?</h1>' + help('Digite uma compra ou um empréstimo que você está pensando em fazer. O app soma com tudo que já está lançado e mostra o efeito em cada mês. Nada é lançado até você confirmar.')
+  return '<h1>Cabe no meu bolso?</h1>'
     + `<div class="hero"><label for="sv" style="margin-top:0">Valor (R$)</label><input id="sv" inputmode="decimal" placeholder="0,00" value="${esc(sim.value)}" data-sim="value"><div class="two"><div><label for="sn">Parcelas</label><input id="sn" inputmode="numeric" maxlength="2" value="${esc(sim.n)}" data-sim="n"></div><div><label for="st">Juros % ao mês</label><input id="st" placeholder="0" value="${esc(sim.taxa)}" data-sim="taxa"></div></div></div>
     <label>Como vai pagar</label>${chips([...cartoes, ['conta', 'Boleto ou empréstimo']], sim.onde, v => sim.onde = v)}`
     + btn('Ver o impacto', () => {

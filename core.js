@@ -62,12 +62,19 @@ function dueNormal(card, d) {
     while (melhorDia(card, m) <= d) m = addM(m, 1);
     return dayIn(m, card.due);
   }
+  if (card.fecha > 0) { // informou o fechamento: a compra do próprio dia ainda entra, inclusive em mês curto
+    let m = d.slice(0, 7);
+    if (d > dayIn(m, card.fecha)) m = addM(m, 1);
+    return dayIn(card.due > card.fecha ? m : addM(m, 1), card.due);
+  }
   let ym = d.slice(0, 7), close = dayIn(ym, card.best);
   if (close <= d) { ym = addM(ym, 1); close = dayIn(ym, card.best); }
   let due = dayIn(ym, card.due);
   if (due <= close) due = dayIn(addM(ym, 1), card.due);
   return due;
 }
+/* O que a pessoa informou ("fecha", "melhor" ou "antes") vira os campos do cartão */
+const diaCartao = (tipo, dia) => tipo === 'fecha' ? { fecha: dia, best: dia >= 31 ? 1 : dia + 1, antes: 0 } : tipo === 'antes' ? { fecha: 0, antes: dia } : { fecha: 0, best: dia, antes: 0 };
 function bestCards(db, d) {
   return db.cards.filter(c => !c.off).map(c => ({ c, due: invoiceDue(c, d), days: diffDays(d, invoiceDue(c, d)) })).sort((a, b) => b.days - a.days);
 }
@@ -682,4 +689,4 @@ function simularCompra(db, { valor, n, taxa = 0, cardId = '' }, now = today()) {
   const status = !renda ? 'semrenda' : negAntes ? 'ja' : negDepois ? 'nega' : apertados ? 'aperta' : 'cabe';
   return { total, parcelas, meses, renda, ref, comprometido, novaRef, negAntes, negDepois, apertados, status, ev };
 }
-if (typeof module !== 'undefined') module.exports = { taxaMensal, parcelaPrice, taxaDe, numParcelas, tabelaDivida, situacaoDivida, anteciparDivida, gravarDivida, rendaMensal, simularCompra, gastoPorMes, gastoTipico, estimativa, poupanca, custoAnual, painelMes, melhorDia, fixarParcelas, mesesSaltados, ganhoParcelas, mesSalto, faturaDe, receitaFora, cbElegivel, cbValeDia, feriados, ehUtil, proxUtil, simular, aVista, estrategia, taxaDia, diasUteis, rendimento, compararCartoes, REND, findInstallments, joinInstallments, foraDesde, netRefunds, pushInvoice, pullInvoice, cardCharges, limitUsed, merge3, byCategory, merge, blank, invoiceDue, bestCards, split, invoices, applyDue, events, balance, monthSummary, fixedValue, payInvoice, addM, dayIn };
+if (typeof module !== 'undefined') module.exports = { taxaMensal, parcelaPrice, taxaDe, numParcelas, tabelaDivida, situacaoDivida, anteciparDivida, gravarDivida, rendaMensal, simularCompra, diaCartao, gastoPorMes, gastoTipico, estimativa, poupanca, custoAnual, painelMes, melhorDia, fixarParcelas, mesesSaltados, ganhoParcelas, mesSalto, faturaDe, receitaFora, cbElegivel, cbValeDia, feriados, ehUtil, proxUtil, simular, aVista, estrategia, taxaDia, diasUteis, rendimento, compararCartoes, REND, findInstallments, joinInstallments, foraDesde, netRefunds, pushInvoice, pullInvoice, cardCharges, limitUsed, merge3, byCategory, merge, blank, invoiceDue, bestCards, split, invoices, applyDue, events, balance, monthSummary, fixedValue, payInvoice, addM, dayIn };

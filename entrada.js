@@ -92,10 +92,26 @@ function dadosDemo() {
 
 /* ---------- boas-vindas em três passos ---------- */
 let ini = {};
-['input', 'change'].forEach(t => document.addEventListener(t, e => { const k = e.target.dataset.ini; if (k) ini[k] = e.target.value; }));
+['input', 'change'].forEach(t => document.addEventListener(t, e => { const k = e.target.dataset.ini; if (k) { ini[k] = e.target.value; previaIni(); } }));
 const valIni = (k, padrao = '') => String(ini[k] ?? padrao).trim();
 const campoIni = (k, label, attrs = '', padrao = '') => `<label for="ini_${k}">${label}</label><input id="ini_${k}" data-ini="${k}" value="${esc(ini[k] ?? padrao)}" ${attrs}>`;
 const selIni = (k, label, l, atual) => `<label for="ini_${k}">${label}</label><select id="ini_${k}" data-ini="${k}">${l.map(([v, n]) => `<option value="${esc(v)}" ${v === atual ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+/* fechamento ou melhor dia: a pessoa informa o que sabe e vê na hora o que o app entendeu */
+const TIPOS_DIA = [['fecha', 'Dia em que a fatura fecha'], ['melhor', 'Melhor dia de compra']];
+function resumoDia(tipo, dia, due, card) {
+  if (!day(dia) || !day(due) || (tipo === 'fecha' && dia === due) || (tipo === 'antes' && dia > 25)) return 'Informe os dois dias e o app calcula o resto.';
+  const c = { ...card, due, ...diaCartao(tipo, dia) };
+  const outro = tipo === 'fecha' ? `Melhor dia de compra: <b>${c.best}</b>.` : tipo === 'melhor' ? `A fatura fecha na véspera do dia <b>${dia}</b>.` : `Próximo melhor dia: <b>${br(bestDate(c))}</b>.`;
+  return `${outro} Compra feita hoje entra na fatura que vence em <b>${br(invoiceDue(c, today()))}</b>.`;
+}
+const resumoIni = () => resumoDia(valIni('tipodia', 'fecha'), Number(valIni('fecha')), Number(valIni('vence')));
+function previaIni() { const e = $('#ini_previa'); if (e) e.innerHTML = resumoIni(); }
+function previaCartao(c) {
+  const d = $('#dlg'), v = k => d.querySelector('#f_' + k), e = document.createElement('div');
+  e.className = 'small'; e.id = 'previa'; e.setAttribute('aria-live', 'polite'); e.style.marginTop = '8px'; v('dia').after(e);
+  const f = () => { e.innerHTML = resumoDia(v('tipodia').value, Number(v('dia').value), Number(v('due').value), c); };
+  ['due', 'tipodia', 'dia'].forEach(k => { v(k).oninput = f; v(k).onchange = f; }); f();
+}
 function passoIni(n) { if (n > 3) delete db.prefs.passo; else db.prefs.passo = n; save(); render(); scrollTo(0, 0); }
 function vComecar() {
   const p = db.prefs.passo, dinheiro = 'inputmode="decimal" placeholder="0,00" autocomplete="off"', dia = 'inputmode="numeric" maxlength="2"';
@@ -121,12 +137,12 @@ function vComecar() {
     h += '<details class="box" style="margin-top:16px"><summary><b>Já tenho um backup</b></summary><label for="imp">Escolha o arquivo do backup</label><input type="file" id="imp"></details>';
   } else if (p === 2) {
     h += box(campoIni('cartao', 'Nome do cartão', 'placeholder="Ex.: Cartão azul"') + campoIni('vence', 'Dia em que a fatura vence', dia + ' placeholder="Ex.: 10"')
-      + campoIni('fecha', 'Dia em que a fatura fecha', dia + ' placeholder="Ex.: 3"') + campoIni('limite', 'Limite (R$, opcional)', dinheiro));
+      + selIni('tipodia', 'Qual dia você sabe?', TIPOS_DIA, valIni('tipodia', 'fecha')) + campoIni('fecha', 'Digite esse dia', dia + ' placeholder="Ex.: 3"')
+      + `<div class="small" id="ini_previa" aria-live="polite" style="margin-top:8px">${resumoIni()}</div>` + campoIni('limite', 'Limite (R$, opcional)', dinheiro));
     h += btn('Continuar', () => {
-      const due = Number(valIni('vence')), f = Number(valIni('fecha'));
-      if (!need(valIni('cartao'), 'Dê um nome ao cartão.') || !need(day(due) && day(f), 'Confira os dias: de 1 a 31.')) return;
-      // o melhor dia de compra é o dia seguinte ao fechamento
-      const c = { id: 'cartao1', name: valIni('cartao'), ic: '', color: 'Verde', due, best: f >= 31 ? 1 : f + 1, limit: Math.max(0, cents(valIni('limite'))), accountId: 'principal', auto: true, openClose: '', openDue: '', cb: 0, fee: 0, feeFree: 0 };
+      const due = Number(valIni('vence')), f = Number(valIni('fecha')), tipo = valIni('tipodia', 'fecha');
+      if (!need(valIni('cartao'), 'Dê um nome ao cartão.') || !need(day(due) && day(f), 'Confira os dias: de 1 a 31.') || !need(tipo !== 'fecha' || f !== due, 'O fechamento e o vencimento não podem ser no mesmo dia.')) return;
+      const c = { id: 'cartao1', name: valIni('cartao'), ic: '', color: 'Verde', due, ...diaCartao(tipo, f), limit: Math.max(0, cents(valIni('limite'))), accountId: 'principal', auto: true, openClose: '', openDue: '', cb: 0, fee: 0, feeFree: 0 };
       db.cards = [...db.cards.filter(x => x.id !== c.id), c];
       passoIni(3);
     }, 'pri');

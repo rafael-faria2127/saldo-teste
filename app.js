@@ -244,7 +244,7 @@ const commit = () => {
 /* formulário genérico (criar, editar, remover) */
 function form(title, fields, onSave, onRemove, extra) {
   const d = $('#dlg');
-  d.innerHTML = `<form method="dialog"><h2 style="margin-top:0">${esc(title)}</h2>${fields.map(f => {
+  d.innerHTML = `<form method="dialog"><h2 style="margin-top:0">${esc(title)}</h2>${ajudaForm(title)}${fields.map(f => {
     if (f.type === 'select') return `<label for="f_${f.k}">${f.label}</label><select id="f_${f.k}">${f.options.map(([v, t]) => `<option value="${esc(v)}" ${v === f.value ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
     if (f.type === 'checkbox') return `<label class="row"><input type="checkbox" id="f_${f.k}" ${f.value ? 'checked' : ''}><span>${f.label}</span></label>`;
     const type = f.type === 'money' ? 'text" inputmode="decimal' : f.type || 'text';
@@ -421,12 +421,12 @@ function editRefund(e) {
 
 /* ---------- Cartões ---------- */
 function editCard(c) {
-  const n = c || { name: '', ic: '', color: 'Amarelo', due: 10, best: 3, accountId: (db.accounts[0] || {}).id, auto: true, openClose: '', openDue: '', limit: 0 };
+  const n = c || { name: '', ic: '', color: 'Amarelo', due: '', best: '', accountId: (db.accounts[0] || {}).id, auto: true, openClose: '', openDue: '', limit: 0 };
   form(c ? 'Editar cartão' : 'Novo cartão', [
     { k: 'name', label: 'Nome', value: n.name }, { k: 'ic', label: 'Ícone (até 2 letras)', value: n.ic },
     { k: 'color', label: 'Cor do ícone', type: 'select', value: n.color, options: Object.keys(COLORS).map(x => [x, COLORS[x][2]]) },
-    { k: 'due', label: 'Dia do vencimento', type: 'number', value: n.due }, { k: 'best', label: 'Melhor dia de compra (se for sempre o mesmo dia)', type: 'number', value: n.best },
-    { k: 'antes', label: 'Ou: melhor dia é quantos dias antes do vencimento? (vazio = usa o dia acima)', type: 'number', value: n.antes || '' },
+    { k: 'due', label: 'Dia do vencimento', type: 'number', value: n.due }, { k: 'tipodia', label: 'Qual dia você sabe?', type: 'select', value: n.antes > 0 ? 'antes' : n.best && !n.fecha ? 'melhor' : 'fecha', options: [...TIPOS_DIA, ['antes', 'Melhor dia, contado em dias antes do vencimento']] },
+    { k: 'dia', label: 'Digite esse dia (ou quantos dias antes)', type: 'number', value: n.antes || n.fecha || n.best },
     { k: 'limit', label: 'Limite do cartão (opcional)', type: 'money', value: n.limit },
     { k: 'first', label: 'Primeira fatura só em (opcional)', type: 'month', value: n.first || '' },
     { k: 'accountId', label: 'Fatura sai da conta', type: 'select', value: n.accountId, options: opts(db.accounts) },
@@ -443,14 +443,16 @@ function editCard(c) {
     { k: 'openClose', label: 'e o melhor dia depois dela é', type: 'date', value: n.openClose },
     { k: 'pula', label: 'Troquei o vencimento: o mês anterior a essa fatura fica sem fatura', type: 'checkbox', value: !!n.pula }
   ], o => {
-    if (!need(o.name, 'Dê um nome ao cartão.') || !need(day(o.due) && (day(o.best) || (o.antes > 0 && !o.best)), 'Dias de 1 a 31.')) return false;
+    if (!need(o.name, 'Dê um nome ao cartão.') || !need(day(o.due) && day(o.dia), 'Confira os dias: de 1 a 31.')) return false;
+    if (!need(o.tipodia !== 'fecha' || o.dia !== o.due, 'O fechamento e o vencimento não podem ser no mesmo dia.')) return false;
+    Object.assign(o, diaCartao(o.tipodia, o.dia)); delete o.tipodia; delete o.dia;
     o.ic = o.ic.slice(0, 2).toUpperCase();
     o.cb = Number(o.cb.replace('%', '').replace(',', '.')) || 0;
     if (!need(o.cb >= 0 && o.cb <= 20, 'Cashback de 0 a 20%.')) return false;
     o.cbTiers = o.cbTiers.trim();
     if (!need(o.fee >= 0 && o.feeFree >= 0, 'Mensalidade e fatura de isenção não podem ser negativas.')) return false;
     if (!need(!o.cbTiers || faixasCb(o.cbTiers).length === o.cbTiers.split(';').filter(x => x.trim()).length, 'Cashback por fatura: use valor:percentual, ex.: 1500:0,5; 3000:1')) return false;
-    if (!need(Number.isInteger(o.antes) && o.antes >= 0 && o.antes <= 25, 'Dias antes do vencimento: de 1 a 25 (ou vazio).')) return false;
+    if (!need(Number.isInteger(o.antes) && o.antes >= 0 && o.antes <= 25, 'Dias antes do vencimento: de 1 a 25.')) return false;
     /* a fatura aberta começou cerca de dois meses antes do melhor dia que a encerra */
     o.best = o.best || (c && c.best) || 1;
     const antigo = c ? mesSalto(c) : '', novo = o.pula && o.openDue ? addM(o.openDue.slice(0, 7), -1) : '';
@@ -459,7 +461,7 @@ function editCard(c) {
     o.salto = gravado ? antigo : !o.pula ? '' : novo || antigo;
     // uma troca anterior que já valeu continua valendo depois de uma nova
     if (c && antigo && o.salto !== antigo && today().slice(0, 7) >= antigo) o.saltos = [...new Set([...(c.saltos || []), antigo])];
-    if (c && (+o.due !== +c.due || +o.best !== +c.best || o.antes !== (c.antes || 0))) fixarParcelas(db, c, today());
+    if (c && (+o.due !== +c.due || +o.best !== +c.best || o.fecha !== (c.fecha || 0) || o.antes !== (c.antes || 0))) fixarParcelas(db, c, today());
     const mudouDia = c && (+o.due !== +c.due || (o.openDue || '') !== (c.openDue || ''));
     o.openFrom = !(o.openDue && o.openClose) ? '' : c && c.openDue === o.openDue && c.openClose === o.openClose && !!c.pula === o.pula ? c.openFrom || '' : dayIn(addM(o.openClose.slice(0, 7), o.pula ? -2 : -1), Number(o.openClose.slice(8)));
     if (c) Object.assign(c, o); else db.cards.push({ id: uid(), ...o });
@@ -471,6 +473,7 @@ function editCard(c) {
     if (!sure(open ? `Este cartão tem ${brl(open)} em aberto. Ele sai da lista de novos lançamentos, mas as faturas continuam. Continuar?` : 'Remover este cartão?')) return false;
     if (open || db.paid.some(p => p.cardId === c.id)) c.off = true; else db.cards = db.cards.filter(x => x !== c);
   }));
+  previaCartao(c);
 }
 function editLimit(c) {
   form('Limite do ' + c.name, [{ k: 'limit', label: 'Limite total do cartão (0 remove)', type: 'money', value: c.limit }], o => { c.limit = Math.max(0, o.limit); });
@@ -537,7 +540,7 @@ function vCartoes() {
   h += '<div class="grid">' + db.cards.filter(c => !c.off).map(c => {
     const next = all.find(i => i.cardId === c.id && i.open > 0);
     const used = limitUsed(db, c.id, today(), all), livre = c.limit - used;
-    return `<div class="box cartao" style="--c:${(COLORS[c.color] || COLORS.Escuro)[0]}">` + (`<div class="row">${icon(c)}<span><b>${esc(c.name)}</b><br><span class="small">Vence ${c.due} · compra ${c.antes > 0 ? dm(bestDate(c)) : c.best}<br>${next ? dm(next.due) + ' · ' + brl(next.open) : 'Sem fatura'}</span></span>${btn('Editar', () => editCard(c))}</div>${c.limit ? `<div class="row"><span>${livre < 0 ? 'Limite estourado em' : 'Limite disponível'}</span><b class="big-lim ${livre < 0 ? 'neg' : 'pos'}">${brl(Math.abs(livre))}</b></div>${bar(used, c.limit, 'Usado ' + brl(used) + ' de ' + brl(c.limit))}` : `<div class="small">Sem limite cadastrado${used ? ' · em aberto ' + brl(used) : ''}</div>`}${btn('Ver faturas de cada mês', () => verFaturas(c.id), 'add')}${btn(c.limit ? 'Mudar limite' : 'Colocar limite', () => editLimit(c), 'add')}</div>`);
+    return `<div class="box cartao" style="--c:${(COLORS[c.color] || COLORS.Escuro)[0]}">` + (`<div class="row">${icon(c)}<span><b>${esc(c.name)}</b><br><span class="small">Vence ${c.due} ${c.fecha > 0 ? `· fecha ${c.fecha} ` : ''}· melhor compra ${c.antes > 0 ? dm(bestDate(c)) : c.best}<br>${next ? dm(next.due) + ' · ' + brl(next.open) : 'Sem fatura'}</span></span>${btn('Editar', () => editCard(c))}</div>${c.limit ? `<div class="row"><span>${livre < 0 ? 'Limite estourado em' : 'Limite disponível'}</span><b class="big-lim ${livre < 0 ? 'neg' : 'pos'}">${brl(Math.abs(livre))}</b></div>${bar(used, c.limit, 'Usado ' + brl(used) + ' de ' + brl(c.limit))}` : `<div class="small">Sem limite cadastrado${used ? ' · em aberto ' + brl(used) : ''}</div>`}${btn('Ver faturas de cada mês', () => verFaturas(c.id), 'add')}${btn(c.limit ? 'Mudar limite' : 'Colocar limite', () => editLimit(c), 'add')}</div>`);
   }).join('') + '</div>' + btn('+ Novo cartão', () => editCard(), 'add');
   const open = all.filter(i => i.open > 0).slice(0, 12);
   if (open.length) h += '<h2>Faturas em aberto</h2>' + open.map(invoiceBox).join('');
@@ -552,7 +555,7 @@ function vPainel() {
   const cur = today().slice(0, 7), pct = v => v == null ? '—' : v + '%';
   const taxa = m => m.ym <= cur ? poupanca(m.entrou, m.gasto) : null, feitos = meses.filter(m => m.ym <= cur);
   const taxaAno = poupanca(feitos.reduce((s, m) => s + m.entrou, 0), feitos.reduce((s, m) => s + m.gasto, 0)), taxaMes = taxa({ ...p, ym: month });
-  let h = '<h1>Painel do mês</h1>' + monthNav() + help('Aqui conta só o que é seu. Como na sua planilha, a parcela por fora do mês sai das entradas e das saídas. Se alguém paga adiantado, o resto continua na sua entrada e no saldo, rendendo, e aparece em Dinheiro dos outros. Faturas contam no mês do vencimento.');
+  let h = '<h1>Painel do mês</h1>' + monthNav();
   h += `<div class="hero">${p.sobra < 0 ? 'Faltou para você' : 'Sobrou para você'}<b class="big">${brl(p.sobra)}</b>Entrou ${brl(p.entrou)} · Gastou ${brl(p.gasto)}${p.ajuste ? ' · Ajuste ' + brl(p.ajuste) : ''}${taxaMes == null ? '' : ' · Poupança ' + taxaMes + '%'}</div>`;
   h += box(head('Seu gasto') + row('Tudo o que sai no mês', brl(p.gastoTotal)) + row('Parcelas e compras por fora', '− ' + brl(p.foraMes)) + row('<b>Gasto seu</b>', `<b>${brl(p.gasto)}</b>`));
   h += box(head('Seu dinheiro que entrou') + row('Tudo o que entra no mês', brl(p.entrouTotal)) + row('Parcelas por fora do mês', '− ' + brl(p.foraMes)) + row('<b>Entrada sua</b>', `<b>${brl(p.entrou)}</b>`));
@@ -594,7 +597,7 @@ const pc = v => v.toLocaleString('pt-BR', { maximumFractionDigits: 4 }) + '%';
 function vMercado() {
   const l = (k, nome, fmt) => mercado[k] ? row(`${nome}<br><span class="small">${k === 'selic' ? 'meta atual' : 'de ' + br(mercado[k].data)}</span>`, `<b>${fmt(mercado[k].v)}</b>`) : row(nome, 'sem dado');
   const t = mercado.tesouro;
-  return '<h1>Mercado</h1>' + help('Ao abrir o app com internet, ele busca CDI, Selic, IPCA e dólar no Banco Central. Sem internet, mostra o último valor guardado, com a data. Os títulos vêm do Tesouro Nacional e são atualizados em dias úteis.')
+  return '<h1>Mercado</h1>'
     + box(l('cdi', 'CDI ao ano', pc) + l('selic', 'Selic ao ano', pc) + l('ipca12', 'IPCA em 12 meses', pc) + l('ipcaMes', 'IPCA do mês', pc) + l('usd', 'Dólar (PTAX venda)', v => 'R$ ' + v.toFixed(4).replace('.', ',')))
     + btn('Atualizar agora', () => buscarMercado(true).then(render), 'add')
     + '<h2>Tesouro Direto</h2>' + (t ? box(`<div class="small">Taxa e preço de compra em ${br(t.data)}. Nem todo título da lista está à venda hoje.</div>` + t.titulos.map(x => row(`${esc(x.nome)} ${x.venc.slice(0, 4)}<br><span class="small">vence ${br(x.venc)} · R$ ${x.pu.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>`, `<b>${pc(x.taxa)}</b>`)).join('')) : box('<div class="small">Ainda sem os títulos. Toque em Atualizar agora.</div>'));
@@ -693,7 +696,7 @@ function vComparar() {
   const t = taxas();
   if (!cmp.date) cmp.date = today();
   if (!cmp.mes) cmp.mes = money(gastoMedio());
-  return `<h1>Comparar cartões</h1>${help('O dinheiro da compra fica rendendo só nos dias úteis dos bancos, e cada parcela sai no vencimento (ou no próximo dia útil). O app soma o rendimento líquido com o cashback, que vem como desconto na fatura seguinte. É uma estimativa: considera o CDI parado no valor informado.')}
+  return `<h1>Comparar cartões</h1>
     <div class="small">O que você quer priorizar?</div>${chips([['ganho', 'Maior ganho'], ['prazo', 'Mais prazo (liquidez)']], cmp.pri, x => cmp.pri = x)}
     <div class="hero"><label for="cv" style="margin-top:0">Valor da compra (R$)</label><input id="cv" inputmode="decimal" placeholder="0,00" value="${esc(cmp.value)}" data-m="cmp.value">
     <label for="cd">Dia da compra</label><input id="cd" type="date" value="${cmp.date}" data-m="cmp.date">
@@ -753,7 +756,7 @@ function resultadoBanco(c) {
   }, 'pri');
 }
 function vConferir() {
-  let h = '<h1>Conferir limite</h1>' + help('No app do banco, veja quanto do limite de cada cartão está em uso e digite aqui. O app compara com o que está lançado e mostra quanto falta. Ao adicionar, confira a data e as parcelas, porque elas definem em quais faturas o valor entra.') + '<div class="grid">';
+  let h = '<h1>Conferir limite</h1>' + '<div class="grid">';
   h += db.cards.filter(c => !c.off).map(c => box(`<div class="row">${icon(c)}<span><b>${esc(c.name)}</b><br><span class="small">No app: ${brl(limitUsed(db, c.id, today()))} em uso${c.bankDate ? ' · conferido em ' + dm(c.bankDate) : ''}</span></span></div><label for="bk_${esc(c.id)}">Limite em uso no banco (R$)</label><input id="bk_${esc(c.id)}" inputmode="decimal" placeholder="0,00" value="${c.bank == null ? '' : money(c.bank)}" data-bank="${esc(c.id)}"><div id="res_${esc(c.id)}">${resultadoBanco(c)}</div>`)).join('');
   return h + '</div>';
 }
@@ -1069,7 +1072,7 @@ function vFluxo() {
   const resumo = box(head('Resumo do mês') + row('<b>Entrou no total</b>', `<b>${brl(p.entrouTotal)}</b>`) + row('<b>Saiu no total</b>', `<b>${brl(p.gastoTotal)}</b>`) + row('Por fora (sai das entradas e das saídas)', '− ' + brl(p.foraMes))
     + row('Entrada sua', brl(p.entrou)) + row('Saída sua', brl(p.gasto)) + (p.ajuste ? row('Ajuste (saldo salvo ou data do pagamento)', brl(p.ajuste)) : '')
     + row(`<b>${p.sobra < 0 ? 'Faltou' : 'Sobrou'}</b>`, `<b class="${p.sobra < 0 ? 'neg' : 'pos'}">${brl(p.sobra)}</b>`));
-  return '<h1>Fluxo do dia a dia</h1>' + monthNav() + botaoSaldo() + resumo + help('O <b>✓</b> marca o dia em que você salvou o saldo. O saldo salvo vale mais que a conta dos lançamentos até aquele dia, e o número ao lado do ✓ mostra a diferença.') + box(`<div class="scroll"><table class="fluxo"><tr><th>Dia</th><th>Entrada</th><th>Saída</th><th>Diário</th><th>Saldo</th></tr>${days.map(d => `<tr><td>${d.slice(8)}</td><td>${sum(d, ['entrada', 'recebido'])}</td><td>${sum(d, ['saida'])}</td><td>${sum(d, ['diario'])}</td><td>${totN(balance(db, d, null, ev), money)}${ajuste(d)}</td></tr>`).join('')}</table></div>${days.length ? '' : '<div class="small">Sem movimentos neste mês.</div>'}`);
+  return '<h1>Fluxo do dia a dia</h1>' + monthNav() + botaoSaldo() + resumo + box(`<div class="scroll"><table class="fluxo"><tr><th>Dia</th><th>Entrada</th><th>Saída</th><th>Diário</th><th>Saldo</th></tr>${days.map(d => `<tr><td>${d.slice(8)}</td><td>${sum(d, ['entrada', 'recebido'])}</td><td>${sum(d, ['saida'])}</td><td>${sum(d, ['diario'])}</td><td>${totN(balance(db, d, null, ev), money)}${ajuste(d)}</td></tr>`).join('')}</table></div>${days.length ? '' : '<div class="small">Sem movimentos neste mês.</div>'}`);
 }
 function vAno() {
   const cards = db.cards, inv = invoices(db).filter(i => i.due.startsWith(String(year)));
@@ -1087,7 +1090,6 @@ const nv = x => [{ k: 'name', label: 'Nome', value: x.name }, { k: 'v', label: '
 /* ---------- utilidades visuais ---------- */
 const go = (t) => { tab = t; render(); scrollTo(0, 0); const a = $('#app'); a.classList.remove('entra'); void a.offsetWidth; a.classList.add('entra'); };
 const bar = (v, max, label, goal) => { const p = max > 0 ? Math.round(v / max * 100) : 0; return `<div class="bar ${goal ? '' : p > 100 ? 'bad' : p > 80 ? 'warn' : ''}" role="img" aria-label="${p}%"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></div><div class="small">${label} · ${p}%</div>`; };
-const help = t => `<details class="help"><summary>Como funciona?</summary><p>${t}</p></details>`;
 const PAL = ['#0f6b35', '#9fe870', '#f1be49', '#2d8fbd', '#c2577a', '#7a5bd0', '#d9793a', '#6b7f72'];
 function donut(data) {
   const tot = data.reduce((s, d) => s + d[1], 0); if (!tot) return '<div class="small">Sem gastos neste mês.</div>';
@@ -1211,7 +1213,7 @@ function editTransfer(x) {
 function vCalendario() {
   const ev = events(db), [y, m] = month.split('-').map(Number), first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), last = +dayIn(month, 31).slice(8);
   if (calDay.slice(0, 7) !== month) calDay = today().slice(0, 7) === month ? today() : month + '-01';
-  let h = '<h1>Calendário</h1>' + monthNav() + help('Verde é dinheiro entrando e amarelo é conta ou gasto saindo. O número pequeno é o saldo previsto no fim do dia, em reais. Toque num dia para ver os detalhes.') + '<div class="cal">' + ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(d => `<em>${d}</em>`).join('') + '<span></span>'.repeat(first);
+  let h = '<h1>Calendário</h1>' + monthNav() + '<div class="cal">' + ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(d => `<em>${d}</em>`).join('') + '<span></span>'.repeat(first);
   for (let d = 1; d <= last; d++) {
     const date = dayIn(month, d), list = ev.filter(e => e.date === date && e.type !== 'transf'), bal = balance(db, date, null, ev);
     h += btn(`${d}<small class="${aberto && bal < 0 ? 'neg' : ''}">${totN(bal, v => Math.round(v / 100).toLocaleString('pt-BR'))}</small><u>${list.some(e => e.v > 0) ? '<i class="in"></i>' : ''}${list.some(e => e.v < 0) ? '<i class="out"></i>' : ''}</u>`, () => { calDay = date; render(); }, date === calDay ? 'on' : '');
@@ -1247,7 +1249,7 @@ function boxReserva() {
 }
 function vPlanejar() {
   const cur = today().slice(0, 7), used = byCategory(db, month);
-  let h = '<h1>Planejar</h1>' + monthNav() + help('Dê um limite para cada categoria: a barra fica amarela em 80% e vermelha quando passa. Em objetivos você acompanha o que está juntando.') + '<div class="grid">';
+  let h = '<h1>Planejar</h1>' + monthNav() + '<div class="grid">';
   h += box('<h2>Limite por categoria</h2>' + db.cats.filter(c => c !== 'Por Fora').map(c => `${row(esc(c), brl(used[c] || 0))}${db.limits[c] ? bar(used[c] || 0, db.limits[c], 'Limite ' + brl(db.limits[c])) : ''}${btn(db.limits[c] ? 'Mudar limite' : 'Definir limite', () => form('Limite de ' + c, [{ k: 'v', label: 'Limite por mês (0 remove)', type: 'money', value: db.limits[c] }], o => { if (o.v) db.limits[c] = o.v; else delete db.limits[c]; }), 'link')}`).join(''));
   h += box('<h2>Objetivos</h2>' + db.goals.map(g => { const left = Math.max(0, g.target - g.saved), months = g.date ? Math.max(1, (+g.date.slice(0, 4) - +cur.slice(0, 4)) * 12 + +g.date.slice(5, 7) - +cur.slice(5)) : 0; return btn(`<b>${esc(g.name)}</b>${bar(g.saved, g.target, brl(g.saved) + ' de ' + brl(g.target) + (months && left ? ' · guarde ' + brl(Math.ceil(left / months)) + '/mês' : ''), true)}`, () => editGoal(g), 'add'); }).join('') + btn('+ Novo objetivo', () => editGoal(), 'add'));
   h += boxReserva();
@@ -1264,7 +1266,7 @@ function vPlanejar() {
 const GUIA = [
   ['Meu primeiro dia', '1. Em Saldo, digite quanto há em cada conta e salve.\n2. Em Cartões, confira vencimento, melhor dia e limite.\n3. Em Fixas, cadastre salário e contas de todo mês.\n4. Faça um backup em Ajustes.'],
   ['Rotina de 1 minuto', 'Gastou, toque no botão + e lance. Uma vez por semana, confira o saldo no banco e salve em Saldo.'],
-  ['Melhor dia de compra', 'É quando a fatura do mês já fechou. Comprando a partir dele, o pagamento fica para a fatura seguinte. O app já sugere o cartão que te dá mais prazo.'],
+  ['Melhor dia de compra', 'É quando a fatura do mês já fechou. Comprando a partir dele, o pagamento fica para a fatura seguinte. No cartão, informe o dia em que a fatura fecha ou o melhor dia de compra: o app calcula o outro e a fatura de cada compra.'],
   ['Repetir um gasto', 'Na tela de despesa, toque em um dos recentes no topo. Os campos se preenchem com a data de hoje; confira e toque em Lançar.'],
   ['Aviso de vencimento', 'No Início, toque em Me avisar um dia antes e abra o arquivo com o calendário do celular. Repita quando as faturas mudarem.'],
   ['Parcelado', 'Informe o valor total e o número de parcelas. Cada parcela cai na fatura do seu mês.'],
@@ -1361,7 +1363,7 @@ function valid(o) {
   const safeId = x => x && typeof x.id === 'string' && /^[\w-]+$/.test(x.id);
   return o && (o.v === 1 || (o.v === 2 && o.merge === true)) && Object.keys(b).every(k => !(k in o) || (Array.isArray(b[k]) === Array.isArray(o[k]) && typeof b[k] === typeof o[k]))
     && ['accounts', 'cards', 'expenses', 'incomes', 'fixed', 'people', 'goals', 'debts', 'transfers'].every(k => (o[k] || []).every(safeId))
-    && (o.expenses || []).every(e => Number.isFinite(e.value) && Number.isInteger(e.n || 1)) && (o.cards || []).every(c => Number.isInteger(c.due) && Number.isInteger(c.best)
+    && (o.expenses || []).every(e => Number.isFinite(e.value) && Number.isInteger(e.n || 1)) && (o.cards || []).every(c => Number.isInteger(c.due) && Number.isInteger(c.best) && (!c.fecha || day(c.fecha))
       && Object.entries(c.datas || {}).every(([m, x]) => /^\d{4}-\d{2}$/.test(m) && x && [x.due, x.fechou].every(d => !d || /^\d{4}-\d{2}-\d{2}$/.test(d)))
       && (c.saltos === undefined || (Array.isArray(c.saltos) && c.saltos.every(m => /^\d{4}-\d{2}$/.test(m)))));
 }
@@ -1395,6 +1397,7 @@ function render() {
   acts = [];
   aparencia(); anterior = foto();
   $('#app').innerHTML = faixaDemo() + PAGES.find(t => t[0] === tab)[2]() + (tab === 'saldo' ? btn('Transferir entre contas', () => editTransfer(), 'add') : '');
+  porAjuda(tab);
   $('#nav').innerHTML = '<strong>Saldo</strong>' + NAV.map(id => PAGES.find(p => p[0] === id)).map(([id, t]) => btn(svg(id) + `<span>${id === 'lancar' ? 'Lançar' : t}</span>`, () => go(id), `${id === tab || (id === 'menu' && !NAV.includes(tab)) ? 'on' : ''} ${PHONE.includes(id) ? '' : 'desk'} ${id === 'lancar' ? 'fab' : ''}`)).join('');
 }
 document.addEventListener('click', e => { const b = e.target.closest('button[data-tx]'); if (b) shown[b.dataset.tx].edit(); });
