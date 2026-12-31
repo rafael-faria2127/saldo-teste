@@ -250,7 +250,7 @@ function form(title, fields, onSave, onRemove, extra) {
     const type = f.type === 'money' ? 'text" inputmode="decimal' : f.type || 'text';
     return `<label for="f_${f.k}">${f.label}</label><input id="f_${f.k}" type="${type}" value="${esc(f.type === 'money' ? (f.value ? money(f.value) : '') : f.value ?? '')}">`;
   }).join('')}<button class="pri" id="ok">Salvar</button>
-  <div class="acts">${extra ? `<button type="button" id="ex">${extra[0]}</button>` : ''}${onRemove ? '<button type="button" id="rm">Remover</button>' : ''}<button type="button" id="no">Cancelar</button></div></form>`;
+  <div class="acts">${extra ? `<button type="button" id="ex">${extra[0]}</button>` : ''}${onRemove ? '<button type="button" id="rm" class="perigo">Remover</button>' : ''}<button type="button" id="no">Cancelar</button></div></form>`;
   d.querySelector('#no').onclick = () => d.close();
   if (extra) d.querySelector('#ex').onclick = () => { d.close(); extra[1](); };
   if (onRemove) d.querySelector('#rm').onclick = () => { if (onRemove() !== false) { d.close(); commit(); } };
@@ -1083,7 +1083,7 @@ function vFora() {
       ? btn('Recebido ✓', () => { if (sure('Voltar para pendente?')) { gotKeys(o.key).forEach(k => delete db.received[k]); commit(); } })
       : btn('Recebi', () => receive([o], p.name))}${db.expenses.some(e => o.key === e.id || o.key.startsWith(e.id + ':')) ? btn('Editar', () => editExpense(db.expenses.find(e => o.key === e.id || o.key.startsWith(e.id + ':')))) : ''}</div>`).join('') +
       (!p.id && falta && db.people.length ? btn('Definir quem paga estes', () => definirQuem(todos), 'add') : '') +
-      (p.id ? `<div class="acts">${btn('+ Lançar', () => { exp = newExp(); exp.cat = 'Por Fora'; exp.personId = p.id; tab = 'lancar'; render(); })}${btn('Editar nome', () => editPerson(p))}${btn('Remover', () => { editPerson(p); $('#rm').click(); })}</div>` : ''));
+      (p.id ? `<div class="acts">${btn('+ Lançar', () => { exp = newExp(); exp.cat = 'Por Fora'; exp.personId = p.id; tab = 'lancar'; render(); })}${btn('Editar nome', () => editPerson(p))}${btn('Remover', () => { editPerson(p); $('#rm').click(); }, 'perigo')}</div>` : ''));
   }).join('');
   return h + btn('+ Nova pessoa', () => editPerson(), 'add');
 }
@@ -1312,6 +1312,7 @@ const GUIA = [
   ['Compras parceladas', 'Em Parceladas você acompanha cada compra, edita e vê em que mês termina.'],
   ['Desfazer', 'Depois de salvar, apagar ou mudar algo, toque em Desfazer na faixa que aparece embaixo. Ela fica alguns segundos.'],
   ['Do seu jeito', 'Em Ajustes, escolha tema, cor, tamanho da letra e o que aparece no Início.'],
+  ['Cores dos botões', 'Os tons claro e escuro se alternam só para separar um botão do outro. A cor de destaque marca a ação principal ou a opção escolhida (com ✓). Vermelho remove.'],
   ['Cobrar pelo WhatsApp', 'Em Por Fora, toque em Enviar cobrança na pessoa. O texto sai pronto e você escolhe para quem mandar.'],
   ['Sobra do mês', 'É o saldo no fim do mês menos o saldo no fim do mês anterior. No Resumo aparece a conta: entradas, recebido por fora, saídas e o ajuste do saldo salvo.'],
   ['Dívidas', 'Em Dívidas, informe quanto falta quitar e dois destes três: parcela, quantidade e juros. O app calcula o que faltar. Em Ver detalhes, teste um pagamento extra e veja quanto economiza.'],
@@ -1430,12 +1431,34 @@ const bloco = (id, html) => (db.prefs.ocultos || []).includes(id) ? '' : html;
 function personalizar() {
   form('O que aparece no Início', BLOCOS.map(([k, t]) => ({ k, label: t, type: 'checkbox', value: !(db.prefs.ocultos || []).includes(k) })), o => { db.prefs.ocultos = BLOCOS.map(b => b[0]).filter(k => !o[k]); });
 }
+/* botões em dois tons: cada um fica diferente do vizinho da esquerda ou, no começo da linha, do de cima.
+   Ação principal (pri), remover (perigo) e a faixa do exemplo têm cor própria e ficam de fora. */
+function alternaTons() {
+  for (const raiz of ['#app', '#nav', '#dlg']) {
+    const vistos = [];
+    document.querySelectorAll(raiz + ' button:not(.pri):not(.perigo):not(.faixa button):not(td button)').forEach(b => {
+      const r = b.getBoundingClientRect(); if (!r.width) return;
+      const quadro = b.closest('.box,.hero'); let lado = null, cima = null;
+      for (const v of vistos) {
+        if (v.quadro === quadro && Math.abs(v.r.top - r.top) < 6 && v.r.right <= r.left + 2) { if (!lado || v.r.right > lado.r.right) lado = v; }
+        else if (v.r.bottom <= r.top + 2 && v.r.left < r.right - 2 && v.r.right > r.left + 2 && (!cima || v.r.bottom > cima.r.bottom)) cima = v;
+      }
+      const forte = lado ? !lado.forte : cima ? !cima.forte : true;
+      vistos.push({ r, forte, quadro }); b.classList.toggle('tf', forte); b.classList.toggle('tc', !forte);
+    });
+  }
+  olheiro.takeRecords();
+}
+const olheiro = new MutationObserver(alternaTons);
+['#app', '#nav', '#dlg'].forEach(s => olheiro.observe($(s), { childList: true, subtree: true }));
+addEventListener('resize', alternaTons); document.addEventListener('toggle', alternaTons, true);
 function render() {
   acts = [];
   aparencia(); anterior = foto();
   $('#app').innerHTML = faixaDemo() + PAGES.find(t => t[0] === tab)[2]() + (tab === 'saldo' ? btn('Transferir entre contas', () => editTransfer(), 'add') : '');
   porAjuda(tab);
   $('#nav').innerHTML = '<strong>Saldo</strong>' + NAV.map(id => PAGES.find(p => p[0] === id)).map(([id, t]) => btn(svg(id) + `<span>${id === 'lancar' ? 'Lançar' : t}</span>`, () => go(id), `${id === tab || (id === 'menu' && !NAV.includes(tab)) ? 'on' : ''} ${PHONE.includes(id) ? '' : 'desk'} ${id === 'lancar' ? 'fab' : ''}`)).join('');
+  alternaTons();
 }
 document.addEventListener('click', e => { const b = e.target.closest('button[data-tx]'); if (b) shown[b.dataset.tx].edit(); });
 let toastFim = 0;

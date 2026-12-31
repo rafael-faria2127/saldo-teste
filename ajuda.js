@@ -155,6 +155,7 @@ const AJUDA = {
     ['Backup', 'Exporte com senha e guarde o arquivo fora do celular. Se perder o aparelho, é ele que traz tudo de volta.'],
     ['Segurança', 'Troque a senha, ative a digital e crie o código de recuperação, que serve se esquecer a senha.'],
     ['Aparência', 'Escolha tema claro ou escuro, a cor e letra grande.'],
+    ['Cores dos botões', 'Claro e escuro só separam um botão do outro. A cor de destaque é a ação principal ou a opção escolhida (com ✓). Vermelho remove.'],
     ['Categorias', 'Toque em uma para mudar o nome ou remover. Use + Categoria para criar.'],
     ['Início', 'Escolha quais blocos aparecem.'],
     ['Apagar tudo', 'Remove os dados deste aparelho. Exporte um backup antes.']], 'No exemplo, backup e segurança não aparecem: eles ficam só nos seus dados.'],
